@@ -1,0 +1,38 @@
+// Smoke test run in CI before deploy: node tools/check.mjs
+// (cases-src/ is private, so this checks only the published files.)
+import { readFile, access } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
+import vm from "node:vm";
+import path from "node:path";
+
+const root = path.resolve(import.meta.dirname, "..");
+const errors = [];
+const err = (m) => errors.push(m);
+const exists = (p) => access(path.join(root, p)).then(() => true, () => false);
+
+for (const f of ["app.js", "sound.js"]) {
+  try { execFileSync(process.execPath, ["--check", path.join(root, f)], { stdio: "pipe" }); }
+  catch (e) { err(`${f}: syntax error\n${e.stderr}`); }
+}
+
+const load = async (f) => {
+  const win = {};
+  vm.runInNewContext(await readFile(path.join(root, f), "utf8"), { window: win });
+  return win;
+};
+
+const ids = (await load("cases/manifest.js")).CASE_FILES;
+if (!Array.isArray(ids) || !ids.length) err("cases/manifest.js: CASE_FILES is empty");
+
+for (const id of ids || []) {
+  const file = `cases/${id}.js`;
+  if (!(await exists(file))) { err(`manifest lists ${id} but ${file} is missing`); continue; }
+  let c;
+  try { c = (await load(file)).CASES?.[0]; } catch (e) { err(`${file}: ${e.message}`); continue; }
+  if (!c || c.id !== id) { err(`${file}: expected a case with id "${id}"`); continue; }
+  const imgs = new Set(JSON.stringify(c).match(/assets\/img\/[\w.-]+/g) || []);
+  for (const i of imgs) if (!(await exists(i))) err(`${id}: missing image ${i}`);
+}
+
+if (errors.length) { console.error(errors.join("\n")); process.exit(1); }
+console.log(`ok: ${ids.length} case(s) checked`);
