@@ -1,1 +1,1 @@
-window.CASE_FILES=["pell-island-1994"];
+window.CASE_FILES=["pell-island-1994","harlan-ridge-1987"];

@@ -146,7 +146,7 @@
       stats = `<div class="rank"><b>Rank: ${rank}</b><span>Lies cracked ${cracked}/${lies}</span><span>Connections ${st.s.board.links.length}/${cur.links.length}</span><span>Hints used ${hints}</span><span>Bad bluffs ${wrong}</span></div>`;
     }
     const done = !!last;
-    p.innerHTML = `<div class="dossier"><aside class="facts"><span class="state ${done ? "ok" : ""}">${done ? "CLOSED" : "UNSOLVED"}</span>${c.victimPhoto ? `<img class="victim" src="${esc(c.victimPhoto)}" alt="The victim, Edie Marsh">` : ""}
+    p.innerHTML = `<div class="dossier"><aside class="facts"><span class="state ${done ? "ok" : ""}">${done ? "CLOSED" : "UNSOLVED"}</span>${c.victimPhoto ? `<img class="victim" src="${esc(c.victimPhoto)}" alt="The victim">` : ""}
         <h3>Case summary</h3><dl>${(c.facts || []).map((f) => `<dt>${esc(f.k)}</dt><dd>${esc(f.v)}</dd>`).join("")}</dl></aside>
       <div><h2 class="sect">The Case</h2><div class="prose">${c.briefing}</div></div></div>` +
       (last ? `<div class="closed-box"><h2>Case Closed</h2>${last.epilogue}${stats}</div>` : `<p><a class="btn" href="#/${c.id}/evidence">Open the evidence box →</a></p>`);
