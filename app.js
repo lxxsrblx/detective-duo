@@ -650,12 +650,13 @@
   }
   function showDoc() {
     const d = viewList[openIdx], { st } = cur;
-    $("#reader-doc").innerHTML = `<article class="doc ${d.kind}"><h3>${esc(d.title)}</h3><div class="meta">${KIND[d.kind] || ""} · ${d.meta}</div>${d.body}</article>`;
+    $("#reader-doc").innerHTML = `<article class="doc ${d.kind}"><div class="doc-tag"><span class="exh-no">Exhibit ${String(cur.docs.indexOf(d) + 1).padStart(2, "0")}</span><span class="doc-kind">${KIND[d.kind] || ""}</span></div><h3>${esc(d.title)}</h3><div class="meta">${d.meta}</div>${d.body}</article>`;
     const wasOpen = !$("#reader").hidden;
     sfx("paper"); $("#reader").hidden = false; document.body.classList.add("noscroll"); if (!wasOpen) modalOpen($("#reader"));
     const pref = "d:" + d.title, pinned = !!st.s.board.pins[pref], pb = $("#docpin");
-    pb.innerHTML = pinned ? `${icon("board")} On the board` : `${icon("board")} Pin to board`; pb.disabled = pinned;
-    pb.onclick = () => { st.s.board.pins[pref] = { x: 0.12 + Math.random() * 0.76, y: 0.1 + Math.random() * 0.78 }; st.save(); sfx("pin"); flash("Pinned to the board"); pb.innerHTML = `${icon("board")} On the board`; pb.disabled = true; };
+    const pinLbl = (on) => on ? `${icon("check")}<span class="l-long">On the board</span><span class="l-short">Pinned</span>` : `${icon("board")}<span class="l-long">Pin to board</span><span class="l-short">Pin</span>`;
+    pb.innerHTML = pinLbl(pinned); pb.disabled = pinned;
+    pb.onclick = () => { st.s.board.pins[pref] = { x: 0.12 + Math.random() * 0.76, y: 0.1 + Math.random() * 0.78 }; st.save(); sfx("pin"); flash("Pinned to the board"); pb.innerHTML = pinLbl(true); pb.disabled = true; };
     $("#pos").textContent = `${openIdx + 1} of ${viewList.length}`; $("#prev").disabled = openIdx <= 0; $("#next").disabled = openIdx >= viewList.length - 1;
     if (!st.s.read[d.id]) { st.s.read[d.id] = true; st.save(); }
     $(".reader-box", $("#reader")).scrollTop = 0;
@@ -692,7 +693,7 @@
     if (cur) route(true);
   }
   $("#reader").addEventListener("click", (e) => { if (e.target.closest("[data-close]")) closeDoc(); });
-  $("#docnb").innerHTML = `${icon("notebook")} Notebook`;
+  $("#docnb").innerHTML = `${icon("notebook")}<span class="l-long">Notebook</span><span class="l-short">Notes</span>`;
   $("#docnb").onclick = toggleNotebook;
 
   // ---------- photo zoom ----------
