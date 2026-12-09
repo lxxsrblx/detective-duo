@@ -1009,6 +1009,21 @@
     live.sent[cid] = code;
     D.set(roomRef(`/p/${cid}/${uid}`), { code, who: live.role, at: D.serverTimestamp() }).catch((e) => console.warn("live push:", e));
   }
+  // redraw for a partner's news without losing what you're in the middle of typing
+  function redrawKeepingInput() {
+    const at = document.activeElement, id = at && at.closest("#app") ? at.id : "", span = id && at.selectionStart != null ? [at.selectionStart, at.selectionEnd] : null;
+    const drafts = [...document.querySelectorAll("#app .obj[data-i]")].map((b) => { const f = $("form", b), x = $("input", f); return { i: b.dataset.i, v: x.value, open: !f.hidden, focus: at === x, span: [x.selectionStart, x.selectionEnd] }; });
+    route(true);
+    for (const d of drafts) {
+      const b = $(`#app .obj[data-i="${d.i}"]`); if (!b) continue;
+      const f = $("form", b), x = $("input", f);
+      x.value = d.v;
+      if (d.open) { f.hidden = false; const t = $(".typeit", b); if (t) t.hidden = true; }
+      if (d.focus) { x.focus({ preventScroll: true }); x.setSelectionRange(...d.span); }
+    }
+    const back = id && document.getElementById(id);
+    if (back) { back.focus({ preventScroll: true }); if (span) back.setSelectionRange(...span); }
+  }
   function liveDrain() {
     if (!live || !cur) return;
     const cid = cur.c.id, items = Object.entries(live.pending[cid] || {});
@@ -1020,12 +1035,12 @@
       const clr0 = JSON.stringify(cur.st.s.cleared);
       try { got = await mergeCode(v.code); } catch (e) { console.warn("live merge:", e); return; }
       const typing = document.activeElement && document.activeElement.matches("#app input, #app textarea");
-      if (!got.o && !got.x && !got.l && clr0 !== JSON.stringify(cur.st.s.cleared) && !typing) route(true);
+      if (!got.o && !got.x && !got.l && clr0 !== JSON.stringify(cur.st.s.cleared) && !typing) redrawKeepingInput();
       const who = v.who === "A" || v.who === "B" ? `Detective ${v.who}` : "Your partner", news = [];
       if (got.o) news.push(got.o === 1 ? "solved an objective" : `solved ${got.o} objectives`);
       if (got.x) news.push(got.x === 1 ? "cracked a lie" : `cracked ${got.x} lies`);
       if (got.l) news.push("linked clues on the board");
-      if (news.length) { sfx(got.o ? "ding" : "pin"); flash(`${who} ${news.join(" and ")}`); route(true); }
+      if (news.length) { sfx(got.o ? "ding" : "pin"); flash(`${who} ${news.join(" and ")}`); redrawKeepingInput(); }
     });
   }
   function liveChip() {
@@ -1179,6 +1194,20 @@
   // a real scroll puts the chip away; the tail of a flick under the tap doesn't
   $(".reader-box", $("#reader")).addEventListener("scroll", (e) => { if (!$("#pointchip").hidden && Math.abs(e.target.scrollTop - pointTop) > 40) hidePointChip(); }, { passive: true });
 
+  // ---------- Back button ----------
+  // An open file (and a zoomed photo on top of it) gets its own history entry, so a phone's Back closes it
+  // instead of leaving the page behind it.
+  let layerHash = "";
+  const pushLayer = (name) => { layerHash = location.hash; history.pushState({ layer: name }, ""); };
+  const popLayer = (name) => { if (history.state?.layer === name) history.back(); };
+  addEventListener("popstate", (e) => {
+    const layer = e.state?.layer, moved = location.hash !== layerHash; // a real page change is the router's job
+    if (layer && $("#reader").hidden && $("#zoom").hidden) return history.back(); // left over from a closed file: skip it
+    if (moved) return;
+    if (!$("#zoom").hidden && layer !== "zoom") hideZoom();
+    if (!layer) hideDoc();
+  });
+
   // ---------- document reader ----------
   let openIdx = -1, viewList = [], hitQ = "";
   function openDoc(id, q) {
@@ -1191,11 +1220,11 @@
     const d = viewList[openIdx], { st } = cur;
     $("#reader-doc").innerHTML = (shownBy ? `<p class="shownby">${icon("share")} Shown to you by ${esc(shownBy)}</p>` : "") + `<article class="doc ${d.kind}"><div class="doc-tag"><span class="exh-no">Exhibit ${String(cur.docs.indexOf(d) + 1).padStart(2, "0")}</span><span class="doc-kind">${KIND[d.kind] || ""}</span></div><h3>${esc(d.title)}</h3><div class="meta">${d.meta}</div>${d.body}</article>`;
     const wasOpen = !$("#reader").hidden;
-    sfx("paper"); $("#reader").hidden = false; document.body.classList.add("noscroll"); if (!wasOpen) modalOpen($("#reader"));
+    sfx("paper"); $("#reader").hidden = false; document.body.classList.add("noscroll"); if (!wasOpen) { modalOpen($("#reader")); pushLayer("reader"); }
     const pref = "d:" + d.title, pinned = !!st.s.board.pins[pref], pb = $("#docpin");
     const pinLbl = (on) => on ? `${icon("check")}<span class="l-long">On the board</span><span class="l-short">Pinned</span>` : `${icon("board")}<span class="l-long">Pin to board</span><span class="l-short">Pin</span>`;
     pb.innerHTML = pinLbl(pinned); pb.disabled = pinned;
-    pb.onclick = () => { st.s.board.pins[pref] = { x: 0.12 + Math.random() * 0.76, y: 0.1 + Math.random() * 0.78 }; st.save(); sfx("pin"); flash("Pinned to the board"); pb.innerHTML = pinLbl(true); pb.disabled = true; };
+    pb.onclick = () => { st.s.board.pins[pref] = freeSpot(st.s.board.pins); st.save(); sfx("pin"); flash("Pinned to the board"); pb.innerHTML = pinLbl(true); pb.disabled = true; };
     $(".rn-pager").hidden = !!shownBy; showBtn(); hidePointChip();
     $("#pos").textContent = `${openIdx + 1} of ${viewList.length}`; $("#prev").disabled = openIdx <= 0; $("#next").disabled = openIdx >= viewList.length - 1;
     if (held(d) && !st.s.read[d.id]) { st.s.read[d.id] = true; st.save(); }
@@ -1227,7 +1256,8 @@
       if (first && !first.closest("h3")) requestAnimationFrame(() => first.scrollIntoView({ block: "center", behavior: "instant" }));
     }
   }
-  function closeDoc() {
+  function closeDoc() { hideDoc(); popLayer("reader"); }
+  function hideDoc() {
     if ($("#reader").hidden) return;
     $("#reader").hidden = true; document.body.classList.remove("noscroll"); modalClose(); hitQ = ""; shownBy = ""; $("#selbar").hidden = true; hidePointChip();
     if (cur) route(true);
@@ -1257,12 +1287,14 @@
     const zi = $("#zoom-img");
     zi.src = img.currentSrc || img.src; zi.alt = img.alt || "";
     Z.s = 1; Z.x = Z.y = 0; Z.pts.clear(); Z.pinch = null; Z.from = from;
-    $("#zoom").hidden = false; sfx("paper", 0.5);
+    $("#zoom").hidden = false; sfx("paper", 0.5); pushLayer("zoom");
     const go = () => zApply();
     if (zi.complete) go(); else zi.onload = go;
     $("#zoom-x").focus();
   }
-  function closeZoom() {
+  function closeZoom() { hideZoom(); popLayer("zoom"); }
+  function hideZoom() {
+    if ($("#zoom").hidden) return;
     $("#zoom").hidden = true;
     if (Z.from && Z.from.isConnected) Z.from.focus();
   }
@@ -1468,7 +1500,8 @@
   $("#menu-reset").onclick = () => {
     menuOpen(false); if (!cur) return;
     const { c, st } = cur;
-    if (confirm(`Start "${c.title}" over? All progress for this case on this device will be wiped.`)) { localStorage.removeItem(st.K); cur = null; caseView(c.id, "briefing"); }
+    const room = live ? " You'll also leave the live room, or your partner's progress would sync straight back. If you join them again, it will." : "";
+    if (confirm(`Start "${c.title}" over? All progress for this case on this device will be wiped.${room}`)) { if (live) liveOff(true); localStorage.removeItem(st.K); cur = null; caseView(c.id, "briefing"); }
   };
 
   // ---------- install as an app + offline ----------
