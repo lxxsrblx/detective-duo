@@ -935,3 +935,12 @@ button.rolechip{border:0;cursor:pointer}
   .doc-tag{margin-right:2.8rem}
 }
 #reader .reader-x{top:.6rem}
+@media (max-width:620px){
+  .casehead .progress{flex-wrap:nowrap;gap:.55rem;white-space:nowrap}
+  .casehead .steps{flex:0 1 auto;min-width:0;gap:4px}
+  .casehead .steps li{width:auto;flex:0 1 22px;min-width:8px}
+  .casehead .progress>.meta{font-size:.78rem}
+  .rolechip::before{display:inline;margin-right:.5rem}
+  .rolechip,.rolechip.solo{font-size:.76rem;flex:none}
+}
+@media (max-width:620px){.casehead .steps li{width:20px;flex:0 1 auto;min-width:8px}}
