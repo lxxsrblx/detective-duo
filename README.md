@@ -27,6 +27,9 @@ so later documents genuinely can't be read until the right answer is entered. Ke
 
 Preview locally: `python3 -m http.server` then open http://localhost:8000
 
+`node tools/test.mjs` plays a made-up case (`tools/test/case.mjs`) in headless Chrome at desktop and phone width.
+The deploy runs it and stops if anything fails. It doesn't cover live play or finger dragging.
+
 ## Installable, works offline
 
 `manifest.webmanifest` + `sw.js` make it an installable app (home-screen icon, full screen). On deploy,

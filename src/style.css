@@ -1368,3 +1368,7 @@ body:has(#reader:not([hidden])) .toast{bottom:5.2rem}
 .pin:hover .px,.pin:focus-within .px,.pin.sel .px{pointer-events:auto}
 /* a pin scrolled into view must clear the file list stuck above and the tab bar below */
 .pin{scroll-margin:150px 0 90px}
+
+/* the shareable result on a closed case */
+.result{margin:1.4rem 0;padding:1rem;border:1px dashed currentColor;border-radius:4px;text-align:center}
+.result-text{margin:0 0 .8rem;white-space:pre-line;font:700 .86rem/1.7 var(--mono)}

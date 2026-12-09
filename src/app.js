@@ -276,9 +276,30 @@
         <dl class="memo-meta"><dt>To</dt><dd>${role() === "solo" ? "Investigator on duty" : `Detective ${role()}`}</dd><dt>From</dt><dd>Cold Case Unit</dd><dt>Date</dt><dd>${today}</dd><dt>Re</dt><dd>${esc(c.title)}</dd>
           <dt>Encl.</dt><dd>${c.docs0.length} files · ${c.suspects.length} suspects · ${c.objectives.length} objectives</dd></dl>${margin}
         <div class="prose">${c.briefing}</div></article></div>` +
-      (last ? `<div class="closed-box"><h2>Case Closed</h2>${last.epilogue}${stats}${caseStory()}</div>` : "");
+      (last ? `<div class="closed-box"><h2>Case Closed</h2>${last.epilogue}${stats}${shareHtml()}${caseStory()}</div>` : "");
     if ($("#wb-x")) $("#wb-x").onclick = () => { cur.back = 0; $(".welcome")?.remove(); };
     if (firstRead) sfx("paper", 0.6);
+    if ($("#share-result")) $("#share-result").onclick = shareResult;
+  }
+
+  // ---------- the "we solved it" card: what happened, with nothing that gives the case away ----------
+  const hintCount = (i) => Math.max(+cur.st.s.hinted[i] || 0, +cur.st.s.teamHints?.[i] || 0);
+  const plural = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
+  function resultText() {
+    const { c, st } = cur;
+    const hints = c.objectives.reduce((a, _, i) => a + hintCount(i), 0), wrong = (st.s.accused || []).length;
+    const lies = Object.values(st.s.talk).reduce((a, T) => a + Object.keys(T.cracked).length, 0);
+    return `🔍 Detective Duo: ${c.title} Case closed.\n${[role() === "solo" ? "Solved solo" : "Solved as a pair", hints ? plural(hints, "hint") : "no hints", plural(lies, "lie") + " cracked", wrong ? plural(wrong, "wrong accusation") : "right first time"].join(" · ")}`;
+  }
+  const resultLink = () => location.origin + location.pathname + `#/${cur.c.id}`;
+  const shareHtml = () => `<section class="result" aria-label="Share your result"><p class="result-text">${esc(resultText())}</p><button class="btn gold" type="button" id="share-result">${icon("share")} Share ${role() === "solo" ? "my" : "our"} result</button></section>`;
+  async function shareResult() {
+    const text = resultText(), url = resultLink();
+    if (navigator.share) {
+      try { return await navigator.share({ text, url }); }
+      catch (e) { if (e.name === "AbortError") return; } // they closed the share menu; anything else falls through to copying
+    }
+    copyText(`${text}\n${url}`, "Result copied. Paste it to a friend.");
   }
 
   // "Where were we?": what's waiting since last time, for players who come back after a break
@@ -840,7 +861,8 @@
       const doc = file && cur.docs.find((d) => d.id === file.value);
       const proven = !proof || (!!doc && proof.includes(await sha(doc.title)));
       if (!raw || !proven) {
-        const tries = (st.s.tries[i] = (st.s.tries[i] || 0) + 1); st.save();
+        const tries = (st.s.tries[i] = (st.s.tries[i] || 0) + 1);
+        (st.s.accused ||= []).push(Date.now()); st.save();
         // with proof in play, don't say which half was wrong
         if (!proof) card.classList.add("wrong");
         card.setAttribute("aria-pressed", "false"); sfx("wrong");
@@ -873,7 +895,8 @@
     const l = st.s.board.links.map((k) => cur.links.findIndex((q) => linkKey(q) === k)).filter((i) => i >= 0);
     const r = Object.keys(st.s.cleared).filter((i) => st.s.cleared[i]);
     const t = Object.fromEntries(Object.entries(st.s.typed || {}).filter(([i]) => st.s.keys[i]));
-    const json = JSON.stringify({ v: 1, c: c.id, o, q, m, x, l, r, t }).replace(/[\u0080-\uffff]/g, (ch) => "\\u" + ch.charCodeAt(0).toString(16).padStart(4, "0"));
+    const h = c.objectives.map((_, i) => hintCount(i)), a = [...(st.s.accused || [])].sort();
+    const json = JSON.stringify({ v: 1, c: c.id, o, q, m, x, l, r, t, h, a }).replace(/[\u0080-\uffff]/g, (ch) => "\\u" + ch.charCodeAt(0).toString(16).padStart(4, "0"));
     return "DD1." + toB64u(json);
   }
   function parseCode(raw) {
@@ -927,6 +950,8 @@
       st.s.board.links.push(k); pin(l.a); pin(l.b); got.l++;
     }
     for (const i of d.r || []) st.s.cleared[i] = true;
+    (d.h || []).forEach((n, i) => { if (n > (+st.s.teamHints?.[i] || 0)) (st.s.teamHints ||= {})[i] = Math.min(3, +n); });
+    if (d.a?.length) st.s.accused = [...new Set([...(st.s.accused || []), ...d.a])];
     st.save();
     return got;
   }

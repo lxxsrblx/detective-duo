@@ -23,6 +23,9 @@ jobs:
           node-version: 22
       - name: Smoke test
         run: node tools/check.mjs
+      - name: Play through a test case in the browser
+        run: node tools/test.mjs
+        timeout-minutes: 8
       - name: List files for offline play
         run: node tools/precache.mjs
       - name: Cache-bust assets

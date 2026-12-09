@@ -1,0 +1,25 @@
+// A made-up case just for tools/test.mjs. It shares nothing with the real ones.
+const doc = (title, extra = {}) => ({ title, kind: "report", meta: "Test desk", body: `<p>${title} says very little.</p>`, ...extra });
+
+export default {
+  id: "test-case", title: "Who Killed the Test Dummy?", tagline: "Nowhere", difficulty: 1, caseNo: "000",
+  facts: [{ k: "Victim", v: "A dummy" }],
+  briefing: "<p>A dummy was found.</p>",
+  epilogue: "<p>It was the butler.</p>",
+  objectives: [
+    { q: "What is the password?", placeholder: "one word", hint: "It is the first Greek letter.", answers: ["alpha"], message: "Yes." },
+    { q: "Who killed the dummy?", placeholder: "name", hint: "Read the confession.", answers: ["Basil Butler", "Butler"], proof: ["Confession"], message: "Solved." },
+  ],
+  docs: [
+    doc("First Report"),
+    doc("Second Report"),
+    { title: "Photo: The Hall", kind: "photo", meta: "Test desk", body: `<img class="print" src="assets/img/ph-hall.webp" alt="A hall">` },
+    ...Array.from({ length: 10 }, (_, i) => doc(`Filler File Number ${i + 1}`)),
+    doc("Confession", { stage: 1 }),
+  ],
+  suspects: [
+    { name: "Basil Butler", role: "Butler", note: "Polite.", intro: "He waits.", deflect: ["I could not say."], talk: [{ id: "where", q: "Where were you?", a: "Polishing." }] },
+    { name: "Connie Cook", role: "Cook", note: "Busy.", intro: "She stirs.", deflect: ["No idea."], talk: [{ id: "saw", q: "What did you see?", a: "Soup." }] },
+  ],
+  links: [{ a: "d:First Report", b: "s:Basil Butler", text: "The report names him." }],
+};

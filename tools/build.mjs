@@ -28,7 +28,7 @@ async function seal(key, data) {
 
 const sha = async (t) => Buffer.from(new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(norm(t))))).toString("hex");
 
-async function buildCase(src) {
+export async function buildCase(src) {
   const n = src.objectives.length;
   const fail = (m) => { throw new Error(`${src.id}: ${m}`); };
   // ---- validate docs
@@ -94,19 +94,22 @@ async function buildCase(src) {
   return out;
 }
 
-await mkdir(path.join(root, "cases"), { recursive: true });
-const srcDir = path.join(root, "cases-src");
-const files = (await readdir(srcDir)).filter((f) => f.endsWith(".mjs"));
-const built = [];
-for (const f of files) {
-  const src = (await import(pathToFileURL(path.join(srcDir, f)).href)).default;
-  const out = await buildCase(src);
-  await writeFile(path.join(root, "cases", `${src.id}.js`), `(window.CASES=window.CASES||[]).push(${JSON.stringify(out)});\n`);
-  built.push({ id: src.id, order: src.order ?? 99 });
-  console.log(`built ${src.id}: ${src.objectives.length} objectives, ${src.docs.length} docs`);
+// building the private cases only happens when run directly; the tests import buildCase
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  await mkdir(path.join(root, "cases"), { recursive: true });
+  const srcDir = path.join(root, "cases-src");
+  const files = (await readdir(srcDir)).filter((f) => f.endsWith(".mjs"));
+  const built = [];
+  for (const f of files) {
+    const src = (await import(pathToFileURL(path.join(srcDir, f)).href)).default;
+    const out = await buildCase(src);
+    await writeFile(path.join(root, "cases", `${src.id}.js`), `(window.CASES=window.CASES||[]).push(${JSON.stringify(out)});\n`);
+    built.push({ id: src.id, order: src.order ?? 99 });
+    console.log(`built ${src.id}: ${src.objectives.length} objectives, ${src.docs.length} docs`);
+  }
+  // manifest lists every built case file that exists (so cases built on another machine stay listed)
+  const have = (await readdir(path.join(root, "cases"))).filter((f) => f.endsWith(".js") && f !== "manifest.js").map((f) => f.slice(0, -3));
+  const order = Object.fromEntries(built.map((b) => [b.id, b.order]));
+  have.sort((a, b) => (order[a] ?? 99) - (order[b] ?? 99) || a.localeCompare(b));
+  await writeFile(path.join(root, "cases", "manifest.js"), `window.CASE_FILES=${JSON.stringify(have)};\n`);
 }
-// manifest lists every built case file that exists (so cases built on another machine stay listed)
-const have = (await readdir(path.join(root, "cases"))).filter((f) => f.endsWith(".js") && f !== "manifest.js").map((f) => f.slice(0, -3));
-const order = Object.fromEntries(built.map((b) => [b.id, b.order]));
-have.sort((a, b) => (order[a] ?? 99) - (order[b] ?? 99) || a.localeCompare(b));
-await writeFile(path.join(root, "cases", "manifest.js"), `window.CASE_FILES=${JSON.stringify(have)};\n`);
