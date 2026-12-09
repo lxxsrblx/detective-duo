@@ -165,7 +165,7 @@
     const TAB_UI = [["briefing", icon("briefing"), "Briefing", ""], ["evidence", icon("evidence"), "Evidence", pip(unread)], ["suspects", icon("suspects"), "Suspects", pip(newQs)], ["board", icon("board"), "Board", ""], ["objectives", icon("goals"), "Goals", ""]];
     app.innerHTML = `
       <header class="casehead${tab === "talk" ? " compact" : ""}">
-        <div class="topline"><a class="back" href="#/">← Archive</a><span class="topright"><button class="btn small" id="share" aria-label="Share progress">${icon("share")}<span class="lbl"> Share progress</span></button><span class="caseno">CASE No. ${esc(c.caseNo || "")}</span></span></div>
+        <div class="topline"><a class="back" href="#/">← Archive</a><span class="topright"><button class="btn small nbbtn" id="nbopen" aria-label="Notebook" aria-pressed="false">${icon("notebook")}<span class="lbl"> Notebook</span></button><button class="btn small" id="share" aria-label="Share progress">${icon("share")}<span class="lbl"> Share progress</span></button><span class="caseno">CASE No. ${esc(c.caseNo || "")}</span></span></div>
         <h1>${esc(c.title)}</h1><p class="meta">${esc(c.tagline)}</p>
         <div class="progress"><ol class="steps">${c.objectives.map((_, i) => `<li class="${i < n ? "on" : ""}" title="Objective ${i + 1}"></li>`).join("")}</ol>
           <span class="meta">${closed ? "CASE CLOSED" : `${n} of ${t} objectives solved`}</span>${closed ? "" : `<button type="button" class="rolechip ${role() === "solo" ? "solo" : ""}" id="rolechip" aria-label="Playing ${role() === "solo" ? "solo" : `as Detective ${role()}`}. Change how you're playing">${role() === "solo" ? "Playing solo" : `Playing as Detective ${role()}`}<span class="caret" aria-hidden="true">▾</span></button>`}</div>
@@ -175,6 +175,7 @@
       <footer class="casefoot"><span>Case file stored on this device</span><span aria-hidden="true">·</span><button class="link" id="reset">Reset progress</button></footer>`;
     $("#reset").onclick = () => { if (confirm("Wipe ALL progress for this case on this device?")) { localStorage.removeItem(st.K); cur = null; caseView(id, "briefing"); } };
     $("#share").onclick = () => openSync();
+    $("#nbopen").onclick = toggleNotebook; syncNbBtns();
     if ($("#rolechip")) $("#rolechip").onclick = () => openMode(true);
     const pane = $("#pane");
     ({ briefing, evidence, suspects, board, objectives }[tab] || ((p) => talkView(p, +sub)))(pane);
@@ -254,7 +255,7 @@
       <div class="chips">${groups.map((g) => `<button class="chip ${g === filter ? "on" : ""}" data-g="${g}">${g}</button>`).join("")}</div></div><div id="files" class="files"></div>`;
     const draw = () => {
       const q = query.toLowerCase();
-      const list = docs.filter((d) => (filter === "All" || GROUPS[d.kind] === filter) && (!q || (d.title + (held(d) ? " " + d.body.replace(/<[^>]+>/g, " ") : "")).toLowerCase().includes(q)));
+      const list = docs.filter((d) => (filter === "All" || GROUPS[d.kind] === filter) && (!q || (d.title + (held(d) ? " " + docText(d) : "")).toLowerCase().includes(q)));
       list.sort((a, b) => b.stage - a.stage || held(b) - held(a));
       const multi = new Set(list.map((d) => d.stage)).size > 1;
       const head = (d, k) => multi && (k === 0 || list[k - 1].stage !== d.stage) ? `<h3 class="batch">${d.stage ? `Unlocked by objective ${d.stage}` : "Original case file"}</h3>` : "";
@@ -265,13 +266,31 @@
           <span class="ft"><b>${esc(d.title)}</b><small>${KIND[d.kind] || ""} · held by Detective ${d.owner}</small></span></button>` : `
         <button class="file ${d.kind} ${st.s.read[d.id] ? "read" : "unread"}" data-id="${d.id}">
           <span class="exno" aria-hidden="true">${String(cur.docs.indexOf(d) + 1).padStart(2, "0")}</span>${icoOf(d)}
-          <span class="ft"><b>${esc(d.title)}</b><small>${KIND[d.kind] || ""} · ${d.meta}</small></span>
+          <span class="ft"><b>${markIn(d.title, q)}</b><small>${KIND[d.kind] || ""} · ${d.meta}</small>${snip(d, q)}</span>
           ${st.s.read[d.id] ? '<svg class="tick seen" viewBox="0 0 24 24" aria-label="read"><path d="M3 13.5 9 19 21 5"/></svg>' : '<span class="new">NEW</span>'}</button>`)).join("") : `<p class="meta">Nothing matches.</p>`;
     };
     draw();
     $("#q").oninput = (e) => { query = e.target.value; draw(); };
     p.querySelectorAll(".chip").forEach((b) => (b.onclick = () => { filter = b.dataset.g; evidence(p); }));
-    $("#files").onclick = (e) => { const f = e.target.closest(".file"); if (!f) return; if (f.classList.contains("locked")) return flash(partnerMsg()); openDoc(f.dataset.id); };
+    $("#files").onclick = (e) => { const f = e.target.closest(".file"); if (!f) return; if (f.classList.contains("locked")) return flash(partnerMsg()); openDoc(f.dataset.id, query); };
+  }
+  const plainCache = new Map();
+  function docText(d) {
+    if (!plainCache.has(d.id)) { const t = document.createElement("template"); t.innerHTML = d.body.replace(/<\/(p|li|td|th|tr|h\d|div|dd|dt|figcaption)>|<br\s*\/?>/gi, "$& "); plainCache.set(d.id, t.content.textContent.replace(/\s+/g, " ").trim()); }
+    return plainCache.get(d.id);
+  }
+  function markIn(t, q) {
+    const i = q ? t.toLowerCase().indexOf(q) : -1;
+    return i < 0 ? esc(t) : esc(t.slice(0, i)) + "<mark>" + esc(t.slice(i, i + q.length)) + "</mark>" + esc(t.slice(i + q.length));
+  }
+  function snip(d, q) {
+    if (!q || !held(d)) return "";
+    const t = docText(d), i = t.toLowerCase().indexOf(q);
+    if (i < 0) return "";
+    let a = Math.max(0, i - 50), b = Math.min(t.length, i + q.length + 70);
+    if (a) a = t.indexOf(" ", a) + 1 || a;
+    if (b < t.length) b = t.lastIndexOf(" ", b) > i + q.length ? t.lastIndexOf(" ", b) : b;
+    return `<span class="snip">${a ? "…" : ""}${markIn(t.slice(a, b), q)}${b < t.length ? "…" : ""}</span>`;
   }
 
   // ---------- suspects hub ----------
@@ -366,12 +385,14 @@
   }
   addEventListener("keydown", (e) => {
     if (e.key !== "Tab") return;
-    const open = ["#sync", "#picker", "#reader"].map((x) => $(x)).find((el) => !el.hidden);
+    const zm = $("#zoom"), nbk = $("#notebook");
+    const open = zm.hidden ? ["#sync", "#picker", "#reader"].map((x) => $(x)).find((el) => !el.hidden) : zm;
     if (!open) return;
-    const items = [...open.querySelectorAll(".reader-box " + FOCUSABLE.split(", ").join(", .reader-box "))].filter((el) => el.offsetParent !== null);
+    const items = (open === zm ? [...zm.querySelectorAll("button")] : [...open.querySelectorAll(".reader-box " + FOCUSABLE.split(", ").join(", .reader-box "))]
+      .concat(open.id === "reader" && !nbk.hidden ? [...nbk.querySelectorAll("textarea, button")] : [])).filter((el) => el.offsetParent !== null || el.closest("#zoom"));
     if (!items.length) return;
     const a = items[0], z = items[items.length - 1];
-    if (!open.contains(document.activeElement)) { e.preventDefault(); a.focus(); }
+    if (!items.includes(document.activeElement)) { e.preventDefault(); a.focus(); }
     else if (e.shiftKey && document.activeElement === a) { e.preventDefault(); z.focus(); }
     else if (!e.shiftKey && document.activeElement === z) { e.preventDefault(); a.focus(); }
   });
@@ -620,8 +641,9 @@
   $("#sync").addEventListener("click", (e) => { if (e.target.closest("[data-sclose]")) closeSync(); });
 
   // ---------- document reader ----------
-  let openIdx = -1, viewList = [];
-  function openDoc(id) {
+  let openIdx = -1, viewList = [], hitQ = "";
+  function openDoc(id, q) {
+    hitQ = (q || "").trim().toLowerCase();
     viewList = cur.docs.filter(held).sort((a, b) => b.stage - a.stage);
     openIdx = viewList.findIndex((d) => d.id === id);
     showDoc();
@@ -637,16 +659,167 @@
     $("#pos").textContent = `${openIdx + 1} of ${viewList.length}`; $("#prev").disabled = openIdx <= 0; $("#next").disabled = openIdx >= viewList.length - 1;
     if (!st.s.read[d.id]) { st.s.read[d.id] = true; st.save(); }
     $(".reader-box", $("#reader")).scrollTop = 0;
+    const touch = matchMedia("(hover: none)").matches;
+    $("#reader-doc").querySelectorAll("img.print").forEach((img) => {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "zoomin"; b.setAttribute("aria-label", "Zoom in on photo: " + (img.alt || d.title));
+      img.replaceWith(b); b.append(img);
+      b.insertAdjacentHTML("beforeend", `<span class="zbadge" aria-hidden="true">${icon("zoom")} ${touch ? "Tap" : "Click"} to zoom</span>`);
+      b.onclick = () => openZoom(img, b);
+    });
+    if (hitQ) {
+      const w = document.createTreeWalker($("#reader-doc article"), NodeFilter.SHOW_TEXT), nodes = [];
+      while (w.nextNode()) nodes.push(w.currentNode);
+      let first = null;
+      for (const node of nodes) {
+        const t = node.nodeValue, low = t.toLowerCase();
+        let i = low.indexOf(hitQ), last = 0;
+        if (i < 0) continue;
+        const frag = document.createDocumentFragment();
+        while (i >= 0) {
+          frag.append(t.slice(last, i));
+          const m = document.createElement("mark"); m.className = "hit"; m.textContent = t.slice(i, i + hitQ.length); frag.append(m); first = first || m;
+          last = i + hitQ.length; i = low.indexOf(hitQ, last);
+        }
+        frag.append(t.slice(last)); node.replaceWith(frag);
+      }
+      if (first && !first.closest("h3")) requestAnimationFrame(() => first.scrollIntoView({ block: "center", behavior: "instant" }));
+    }
   }
   function closeDoc() {
     if ($("#reader").hidden) return;
-    $("#reader").hidden = true; document.body.classList.remove("noscroll"); modalClose();
+    $("#reader").hidden = true; document.body.classList.remove("noscroll"); modalClose(); hitQ = ""; $("#noteit").hidden = true;
     if (cur) route(true);
   }
   $("#reader").addEventListener("click", (e) => { if (e.target.closest("[data-close]")) closeDoc(); });
+  $("#docnb").innerHTML = `${icon("notebook")} Notebook`;
+  $("#docnb").onclick = toggleNotebook;
+
+  // ---------- photo zoom ----------
+  const Z = { s: 1, x: 0, y: 0, pts: new Map(), pinch: null, from: null, tap: 0, moved: false };
+  function zApply() {
+    const img = $("#zoom-img"), w = img.offsetWidth, h = img.offsetHeight;
+    const mx = Math.max(0, (w * Z.s - innerWidth) / 2 + 24), my = Math.max(0, (h * Z.s - innerHeight) / 2 + 24);
+    if (Z.s <= 1.001) { Z.x = 0; Z.y = 0; }
+    Z.x = Math.min(mx, Math.max(-mx, Z.x)); Z.y = Math.min(my, Math.max(-my, Z.y));
+    img.style.transform = `translate(${Z.x}px, ${Z.y}px) scale(${Z.s})`;
+    $("#zoom").classList.toggle("zoomed", Z.s > 1.01);
+    $("#zoom-out").disabled = Z.s <= 1.001; $("#zoom-in").disabled = Z.s >= 4.999;
+  }
+  function zoomAt(s, qx, qy) {
+    s = Math.min(5, Math.max(1, s));
+    const lx = (qx - Z.x) / Z.s, ly = (qy - Z.y) / Z.s;
+    Z.s = s; Z.x = qx - s * lx; Z.y = qy - s * ly; zApply();
+  }
+  const zoomBy = (k) => zoomAt(Z.s * k, 0, 0);
+  function openZoom(img, from) {
+    const zi = $("#zoom-img");
+    zi.src = img.currentSrc || img.src; zi.alt = img.alt || "";
+    Z.s = 1; Z.x = Z.y = 0; Z.pts.clear(); Z.pinch = null; Z.from = from;
+    $("#zoom").hidden = false; sfx("paper", 0.5);
+    const go = () => zApply();
+    if (zi.complete) go(); else zi.onload = go;
+    $("#zoom-x").focus();
+  }
+  function closeZoom() {
+    $("#zoom").hidden = true;
+    if (Z.from && Z.from.isConnected) Z.from.focus();
+  }
+  {
+    const stg = $(".zoom-stage"), rel = (x, y) => [x - innerWidth / 2, y - innerHeight / 2];
+    $("#zoom-x").innerHTML = icon("x");
+    $("#zoom-x").onclick = closeZoom;
+    $("#zoom-in").onclick = () => zoomBy(1.6);
+    $("#zoom-out").onclick = () => zoomBy(1 / 1.6);
+    stg.addEventListener("wheel", (e) => { e.preventDefault(); zoomAt(Z.s * Math.exp(-e.deltaY * 0.0018), ...rel(e.clientX, e.clientY)); }, { passive: false });
+    stg.addEventListener("pointerdown", (e) => { try { stg.setPointerCapture(e.pointerId); } catch { /* synthetic pointer */ } Z.pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); Z.pinch = null; if (Z.pts.size === 1) Z.moved = false; });
+    stg.addEventListener("pointermove", (e) => {
+      const prev = Z.pts.get(e.pointerId); if (!prev) return;
+      const now = { x: e.clientX, y: e.clientY }; Z.pts.set(e.pointerId, now);
+      if (Z.pts.size === 1) {
+        if (Math.abs(now.x - prev.x) + Math.abs(now.y - prev.y) > 1) Z.moved = true;
+        if (Z.s > 1) { Z.x += now.x - prev.x; Z.y += now.y - prev.y; zApply(); }
+        return;
+      }
+      const [a, b] = [...Z.pts.values()], d = Math.hypot(a.x - b.x, a.y - b.y), [mx, my] = rel((a.x + b.x) / 2, (a.y + b.y) / 2);
+      Z.moved = true;
+      if (!Z.pinch) { Z.pinch = { d, s: Z.s, mx, my }; return; }
+      Z.x += mx - Z.pinch.mx; Z.y += my - Z.pinch.my; Z.pinch.mx = mx; Z.pinch.my = my;
+      zoomAt(Z.pinch.s * d / Z.pinch.d, mx, my);
+    });
+    const up = (e) => {
+      if (!Z.pts.has(e.pointerId)) return;
+      Z.pts.delete(e.pointerId); if (Z.pts.size < 2) Z.pinch = null;
+      if (Z.pts.size || Z.moved || e.type === "pointercancel") return;
+      const t = performance.now();
+      if (t - Z.tap < 320) { Z.tap = 0; zoomAt(Z.s > 1.01 ? 1 : 2.5, ...rel(e.clientX, e.clientY)); } else Z.tap = t;
+    };
+    stg.addEventListener("pointerup", up); stg.addEventListener("pointercancel", up);
+    addEventListener("resize", () => { if (!$("#zoom").hidden) zApply(); });
+  }
+
+  // ---------- notebook ----------
+  const nbEl = $("#notebook"), nbText = $("#nb-text");
+  let nbTimer = 0, noteSel = null;
+  function syncNbBtns() { document.querySelectorAll(".nbbtn").forEach((b) => b.setAttribute("aria-pressed", String(!nbEl.hidden))); }
+  function saveNb() { clearTimeout(nbTimer); if (!cur || nbEl.dataset.case !== cur.c.id) return; cur.st.s.notebook = nbText.value.slice(0, 20000); cur.st.save(); }
+  function fitNb() {
+    const vv = window.visualViewport;
+    if (!vv || nbEl.hidden || innerWidth > 620) { nbEl.style.bottom = ""; nbEl.style.maxHeight = ""; return; }
+    nbEl.style.bottom = Math.max(0, innerHeight - vv.height - vv.offsetTop) + "px"; nbEl.style.maxHeight = (vv.height - 16) + "px";
+  }
+  function openNotebook() {
+    if (!cur) return;
+    nbEl.dataset.case = cur.c.id; nbText.value = cur.st.s.notebook || ""; $("#nb-case").textContent = cur.c.title;
+    nbEl.hidden = false; document.body.classList.add("nb-open"); syncNbBtns(); fitNb(); sfx("paper", 0.5);
+  }
+  function closeNotebook() {
+    if (nbEl.hidden) return;
+    saveNb(); nbEl.hidden = true; document.body.classList.remove("nb-open"); syncNbBtns();
+  }
+  function toggleNotebook() { if (nbEl.hidden) { openNotebook(); nbText.focus({ preventScroll: true }); } else closeNotebook(); }
+  function noteIt(text, src) {
+    if (!cur) return;
+    if (nbEl.hidden) openNotebook();
+    const q = text.replace(/\s+/g, " ").trim().slice(0, 500), was = nbText.value.replace(/\s+$/, "");
+    nbText.value = (was ? was + "\n\n" : "") + `"${q}"\n   (${src})\n`;
+    saveNb(); nbText.scrollTop = nbText.scrollHeight; sfx("pin", 0.6);
+    nbEl.classList.remove("got"); void nbEl.offsetWidth; nbEl.classList.add("got");
+  }
+  $("#nb-x").innerHTML = icon("x");
+  $("#nb-x").onclick = closeNotebook;
+  nbText.addEventListener("input", () => { clearTimeout(nbTimer); nbTimer = setTimeout(saveNb, 400); });
+  nbText.addEventListener("blur", saveNb);
+  addEventListener("pagehide", saveNb);
+  if (window.visualViewport) { visualViewport.addEventListener("resize", fitNb); visualViewport.addEventListener("scroll", fitNb); }
+  function placeNoteBtn() {
+    const b = $("#noteit"), sel = getSelection(), doc = $("#reader-doc");
+    const ok = !$("#reader").hidden && sel && sel.rangeCount && !sel.isCollapsed && doc.contains(sel.anchorNode) && doc.contains(sel.focusNode) && sel.toString().trim().length > 1;
+    if (!ok) { b.hidden = true; return; }
+    noteSel = { text: sel.toString(), src: viewList[openIdx] ? viewList[openIdx].title : "" };
+    const r = sel.getRangeAt(0).getBoundingClientRect(), box = $(".reader-box", $("#reader")).getBoundingClientRect();
+    if (r.bottom < box.top || r.top > box.bottom) { b.hidden = true; return; }
+    b.hidden = false;
+    const bw = b.offsetWidth, gap = matchMedia("(pointer: coarse)").matches ? 34 : 10;
+    b.style.left = Math.max(8, Math.min(innerWidth - bw - 8, r.left + r.width / 2 - bw / 2)) + "px";
+    b.style.top = Math.min(innerHeight - b.offsetHeight - 8, r.bottom + gap) + "px";
+  }
+  document.addEventListener("selectionchange", placeNoteBtn);
+  $(".reader-box", $("#reader")).addEventListener("scroll", () => { if (!$("#noteit").hidden) placeNoteBtn(); });
+  $("#noteit").innerHTML = `${icon("notebook")} Note it`;
+  $("#noteit").addEventListener("pointerdown", (e) => e.preventDefault());
+  $("#noteit").onclick = () => { if (noteSel) noteIt(noteSel.text, noteSel.src); getSelection().removeAllRanges(); $("#noteit").hidden = true; };
+
   $("#prev").onclick = () => { if (openIdx > 0) { openIdx--; showDoc(); } };
   $("#next").onclick = () => { if (openIdx < viewList.length - 1) { openIdx++; showDoc(); } };
   addEventListener("keydown", (e) => {
+    if (!$("#zoom").hidden) {
+      if (e.key === "Escape") closeZoom();
+      else if (e.key === "+" || e.key === "=") zoomBy(1.6);
+      else if (e.key === "-") zoomBy(1 / 1.6);
+      return;
+    }
+    if (e.target.closest && e.target.closest("#notebook")) { if (e.key === "Escape") { closeNotebook(); const b = $("#docnb"); if (!$("#reader").hidden && b) b.focus(); } return; }
     if (!$("#sync").hidden) { if (e.key === "Escape") closeSync(); return; }
     if (!$("#picker").hidden) { if (e.key === "Escape") closePicker(); return; }
     if ($("#reader").hidden) return;
@@ -666,6 +839,8 @@
     caseView(id, tab, sub, keepScroll === true);
   }
   addEventListener("hashchange", () => {
+    if (!$("#zoom").hidden) closeZoom();
+    if (!$("#notebook").hidden && (!cur || location.hash.split("/")[1] !== cur.c.id)) closeNotebook();
     if (!$("#reader").hidden) { $("#reader").hidden = true; document.body.classList.remove("noscroll"); modalClose(); }
     if (!$("#picker").hidden) closePicker();
     const m = document.getElementById("mode"); if (m) { m._off?.(); m.remove(); }

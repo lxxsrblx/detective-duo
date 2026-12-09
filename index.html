@@ -16,9 +16,20 @@
   <div class="reader-box" role="dialog" aria-modal="true" aria-label="Document">
     <button class="reader-x" data-close aria-label="Close">✕</button>
     <div id="reader-doc"></div>
-    <div class="reader-nav"><button id="prev">← Previous</button><span class="reader-mid"><span class="reader-pos" id="pos" aria-live="polite"></span><button id="docpin" class="docpin" type="button"></button></span><button id="next">Next →</button></div>
+    <div class="reader-nav"><button id="prev">← Previous</button><span class="reader-mid"><span class="reader-pos" id="pos" aria-live="polite"></span><span class="reader-acts"><button id="docpin" class="docpin" type="button"></button><button id="docnb" class="docpin nbbtn" type="button" aria-pressed="false"></button></span></span><button id="next">Next →</button></div>
   </div>
 </div>
+<div id="zoom" class="zoom" hidden role="dialog" aria-modal="true" aria-label="Photo, zoomed in">
+  <div class="zoom-stage"><img id="zoom-img" alt="" draggable="false"></div>
+  <div class="zoom-bar"><button id="zoom-out" type="button" aria-label="Zoom out">&minus;</button><span class="zoom-tip">Pinch, scroll or double-tap to zoom &middot; drag to look around</span><button id="zoom-in" type="button" aria-label="Zoom in">+</button></div>
+  <button class="zoom-x" id="zoom-x" type="button" aria-label="Close photo"></button>
+</div>
+<aside id="notebook" class="notebook" hidden aria-label="Notebook">
+  <div class="nb-head"><span class="nb-title">Notebook</span><span class="nb-case" id="nb-case"></span><button class="nb-x" id="nb-x" type="button" aria-label="Close notebook"></button></div>
+  <textarea id="nb-text" spellcheck="false" aria-label="Your notes" placeholder="Times, names, sums: anything worth keeping. Select text in a file and tap Note it to copy it here."></textarea>
+  <div class="nb-foot">Saved on this device</div>
+</aside>
+<button id="noteit" class="noteit" type="button" hidden>Note it</button>
 <div id="picker" class="reader" hidden>
   <div class="reader-bg" data-pclose></div>
   <div class="reader-box picker-box" role="dialog" aria-modal="true" aria-label="Present evidence">

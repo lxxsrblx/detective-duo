@@ -28,6 +28,8 @@
     check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
     share: '<path d="m17 3 4 4-4 4M21 7H8M7 21l-4-4 4-4M3 17h13"/>',
     x: '<path d="M6 6l12 12M18 6 6 18"/>',
+    notebook: '<path d="M7 3h10a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7z"/><path d="M7 3v18M4 7h3M4 12h3M4 17h3M11 8h5M11 12h5"/>',
+    zoom: '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4M11 8v6M8 11h6"/>',
   };
   window.icon = function (name, cls) {
     return '<svg class="i' + (cls ? " " + cls : "") + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (P[name] || P.doc) + "</svg>";
