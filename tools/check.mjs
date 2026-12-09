@@ -34,5 +34,10 @@ for (const id of ids || []) {
   for (const i of imgs) if (!(await exists(i))) err(`${id}: missing image ${i}`);
 }
 
+// live play only accepts progress for cases the database rules name
+const rules = JSON.parse(await readFile(path.join(root, "database.rules.json"), "utf8"));
+const named = rules.rules.rooms.$code.p.$case[".validate"];
+for (const id of ids || []) if (!new RegExp(`[(|]${id}[|)]`).test(named)) err(`database.rules.json: add "${id}" to the case list, then paste the rules into the console`);
+
 if (errors.length) { console.error(errors.join("\n")); process.exit(1); }
 console.log(`ok: ${ids.length} case(s) checked`);

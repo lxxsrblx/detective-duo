@@ -1179,7 +1179,7 @@
     const { D, db } = await fbInit();
     let code = "";
     for (let k = 0; k < 6; k++) {
-      code = Array.from(crypto.getRandomValues(new Uint8Array(4)), (b) => ROOM_ABC[b % ROOM_ABC.length]).join("");
+      code = Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => ROOM_ABC[b % ROOM_ABC.length]).join("");
       if (!(await D.get(D.ref(db, `rooms/${code}`))).exists()) break;
     }
     await D.set(D.ref(db, `rooms/${code}/c`), "*");
@@ -1188,7 +1188,7 @@
   }
   async function liveJoin(raw) {
     const code = String(raw || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
-    if (code.length < 4) throw new Error("Room codes are 4 letters or numbers.");
+    if (code.length < 4) throw new Error("Room codes are 6 letters or numbers."); // 4: rooms opened before codes got longer
     const { D, db, uid } = await fbInit();
     const snap = await D.get(D.ref(db, `rooms/${code}`));
     if (!snap.exists()) throw new Error("No room with that code. Check it with your partner.");
