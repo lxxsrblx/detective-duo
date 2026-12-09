@@ -737,3 +737,41 @@ button.rolechip{border:0;cursor:pointer}
 .obj.locked .num{border-radius:2px}
 @media (max-width:520px){.obj .solvedstamp{top:.6rem;right:.6rem;font-size:.66rem}}
 .audio button,.topright .btn.small,#share{border-radius:4px}
+
+/* =====================  interview as a typed transcript  ===================== */
+.tx-head{display:flex;justify-content:space-between;gap:1rem;flex-wrap:wrap;margin:1rem 0 0;padding:.55rem 1.1rem;background:#d9ccb0;color:#4a3f31;border-radius:2px 2px 0 0;
+  font:700 .7rem var(--mono);letter-spacing:.14em;text-transform:uppercase;border-bottom:2px solid #2a211733}
+.chat.transcript{margin-top:0;background:var(--paper);color:var(--ink2);border:0;border-radius:0 0 2px 2px;box-shadow:0 12px 28px #000b;
+  padding:1rem 1.2rem 1.2rem;gap:.55rem;font:.92rem/1.6 var(--mono);
+  background-image:linear-gradient(90deg,#0000 2.4rem,#c0392b40 2.4rem,#c0392b40 calc(2.4rem + 1px),#0000 calc(2.4rem + 1px))}
+.chat.transcript::before{background:var(--paper);color:#b3261e;top:-.95rem;margin:-.4rem -.6rem -.4rem 0}
+.chat.transcript .msg{max-width:none;align-self:stretch;background:transparent;border:0;border-radius:0;padding:0 0 0 2.6rem;color:var(--ink2);text-indent:-2.6rem;line-height:1.6;animation:typein .3s ease both}
+.chat.transcript .msg .spk{display:inline-block;min-width:2.6rem;text-indent:0;font-weight:700;color:#1d1610;letter-spacing:.04em}
+.chat.transcript .msg.me .spk{color:#7a6c55}
+.chat.transcript .msg.me{color:#4a3f31}
+.chat.transcript .narr{align-self:stretch;text-align:left;max-width:none;margin:.1rem 0;padding-left:2.6rem;color:#6d604c;font:italic .9rem/1.55 var(--serif)}
+.chat.transcript .msg.ev{background:transparent;color:#4a3f31}
+.chat.transcript .msg.ev .exh{display:inline;background:#fffaf0;border:1px dashed #7a6c55;padding:.05rem .4rem;font-size:.86rem}
+.chat.transcript .msg.ev .exh svg{width:.9rem;height:.9rem;vertical-align:-.12rem;color:#7a6c55}
+.chat.transcript .msg.crack{position:relative;margin:.9rem 0 .3rem;padding:.75rem .8rem .6rem 3.4rem;text-indent:-2.6rem;border:2px solid #b3261e;border-radius:3px;background:#b3261e0d;box-shadow:none;color:#1d1610}
+.chat.transcript .msg.crack .tag{position:absolute;top:-.75rem;left:.8rem;text-indent:0;background:var(--paper);color:#b3261e;border:3px double #b3261e;font:400 .72rem var(--type);letter-spacing:.2em;padding:0 .45rem;border-radius:2px;transform:rotate(-3deg)}
+.chat.transcript .msg.typing{display:block;padding-left:2.6rem}
+.chat.transcript .cursor{display:inline-block;width:.55rem;height:1rem;vertical-align:-.15rem;background:#2a2118;animation:recblink .8s steps(2,start) infinite}
+@media (prefers-reduced-motion:reduce){.chat.transcript .cursor{animation:none}}
+/* questions as typed cards, present as a red stamp */
+.ask h4{color:var(--dim)}
+.qbtn{border-radius:3px;background:#1d1712;border:1px solid var(--line);font:.92rem/1.4 var(--mono);padding:.7rem .9rem}
+.qbtn::before{content:"Q.";border-radius:2px;border:0;background:var(--paper);color:var(--ink2);width:1.7rem;height:1.5rem;font:700 .75rem var(--mono)}
+.qbtn:hover:not(:disabled){border-color:var(--paper);background:#241c16}
+.btn.present{background:#a3322a;color:#fff6ee;border:2px solid #a3322a;text-transform:uppercase;letter-spacing:.12em}
+.btn.present:hover:not(:disabled){background:#b93a30}
+.talkhead h2{font:400 1.35rem var(--type)}
+.tally .pips i{border-radius:1px}
+@media (max-width:620px){
+  .tx-head{padding:.5rem .8rem;font-size:.62rem}
+  .chat.transcript{padding:.9rem .8rem 1rem;font-size:.86rem;background-image:none}
+  .chat.transcript .msg{padding-left:2.2rem;text-indent:-2.2rem}
+  .chat.transcript .msg .spk{min-width:2.2rem}
+  .chat.transcript .narr,.chat.transcript .msg.typing{padding-left:2.2rem}
+  .chat.transcript .msg.crack{padding-left:2.9rem;text-indent:-2.2rem}
+}

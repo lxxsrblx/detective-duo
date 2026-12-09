@@ -302,17 +302,22 @@
     const T = talkState(si);
     const lies = cur.talks[si].filter((it) => it.lie), cracked = lies.filter((it) => T.cracked[it.id]).length;
     if (!T.log.length) { T.log.push({ t: "n", text: S.intro }); st.save(); }
+    // the interview is a typed transcript: DET. for the player, the suspect's surname for them
+    const SUR = esc(S.name.split(/\s+/).pop().replace(/[^\p{L}'-]/gu, "").toUpperCase() || "SUBJECT");
+    const DET = role() === "solo" ? "DET" : `DET ${role()}`;
+    const spk = (who) => `<b class="spk">${who}:</b> `;
     const bubble = (m) => {
-      if (m.t === "n") return `<p class="narr">${esc(m.text)}</p>`;
-      if (m.t === "q") return `<div class="msg me">${esc(m.text)}</div>`;
-      if (m.t === "p") return `<div class="msg me ev">${icon("clip")} You present: <b>${esc(m.text)}</b></div>`;
-      if (m.t === "c") return `<div class="msg them crack${m.fresh ? " fresh" : ""}"><span class="tag">Breakthrough</span>${esc(m.text)}</div>`;
-      return `<div class="msg them">${esc(m.text)}</div>`;
+      if (m.t === "n") return `<p class="narr">[${esc(m.text)}]</p>`;
+      if (m.t === "q") return `<div class="msg me">${spk(DET)}${esc(m.text)}</div>`;
+      if (m.t === "p") return `<div class="msg me ev">${spk(DET)}<span class="exh">${icon("clip")} Presents exhibit: <b>${esc(m.text)}</b></span></div>`;
+      if (m.t === "c") return `<div class="msg them crack${m.fresh ? " fresh" : ""}"><span class="tag">Breakthrough</span>${spk(SUR)}${esc(m.text)}</div>`;
+      return `<div class="msg them">${spk(SUR)}${esc(m.text)}</div>`;
     };
     const qs = askable(si);
     p.innerHTML = `<a class="back" href="#/${c.id}/suspects">← All suspects</a>
       <div class="talkhead">${S.photo ? `<img class="avatar" src="${esc(S.photo)}" alt="">` : ""}<div><h2>${esc(S.name)}</h2><p class="meta">${esc(S.role)}</p>${lies.length ? `<p class="tally ${cracked === lies.length ? "full" : ""}"><span class="pips" aria-hidden="true">${lies.map((it) => `<i class="${T.cracked[it.id] ? "on" : ""}"></i>`).join("")}</span>${cracked} of ${lies.length} lies cracked</p>` : ""}</div></div>
-      <div class="chat${freshCrack ? " shake" : ""}" id="chat" aria-live="polite">${T.log.map((m, k) => bubble(freshCrack && k === T.log.length - 1 ? { ...m, fresh: true } : m)).join("")}</div>
+      <div class="tx-head" aria-hidden="true"><span>Transcript of interview</span><span>Subject: ${esc(S.name)}</span></div>
+      <div class="chat transcript${freshCrack ? " shake" : ""}" id="chat" aria-live="polite">${T.log.map((m, k) => bubble(freshCrack && k === T.log.length - 1 ? { ...m, fresh: true } : m)).join("")}</div>
       <div class="ask">
         <h4>Ask about…</h4>
         <div class="qs">${qs.length ? qs.map((it) => `<button class="qbtn" data-id="${it.id}">${esc(it.q)}</button>`).join("") : '<p class="meta">Nothing new to ask yet. Solve more objectives, or present evidence.</p>'}</div>
@@ -321,7 +326,7 @@
     freshCrack = false;
     const chat = $("#chat"); const bottom = () => chat.lastElementChild?.scrollIntoView({ block: "nearest" });
     bottom();
-    const type = async () => { chat.insertAdjacentHTML("beforeend", '<div class="msg them typing"><i></i><i></i><i></i></div>'); bottom(); const iv = setInterval(() => sfx("key", 0.8), 85); await sleep(650); clearInterval(iv); $(".typing", chat)?.remove(); sfx("pop"); };
+    const type = async () => { chat.insertAdjacentHTML("beforeend", `<div class="msg them typing">${spk(SUR)}<span class="cursor"></span></div>`); bottom(); const iv = setInterval(() => sfx("key", 0.8), 85); await sleep(650); clearInterval(iv); $(".typing", chat)?.remove(); sfx("pop"); };
     const lock = (v) => { busy = v; p.querySelectorAll("button").forEach((b) => (b.disabled = v)); };
 
     p.querySelector(".qs").onclick = async (e) => {
