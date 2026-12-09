@@ -15,7 +15,7 @@ async function walk(dir) {
   }
   return out;
 }
-const files = ["style.css", "app.js", "icons.js", "sound.js", "manifest.webmanifest", ...(await walk("cases")), ...(await walk("assets"))]
+const files = ["manifest.webmanifest", ...(await walk("src")), ...(await walk("cases")), ...(await walk("assets"))]
   .filter((f) => !/(^|\/)\./.test(f)).sort();
 const sw = path.join(root, "sw.js"), src = await readFile(sw, "utf8");
 if (!/\/\*FILES\*\/.*?\/\*END\*\//s.test(src)) throw new Error("sw.js: FILES markers not found");

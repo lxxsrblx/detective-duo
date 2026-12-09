@@ -5,9 +5,9 @@
 const V = "__V__";
 const FILES = /*FILES*/[]/*END*/;
 const CACHE = "dd-" + V;
-const CORE = ["./", "style.css", "app.js", "icons.js", "sound.js", "cases/manifest.js", "manifest.webmanifest", "assets/icons/icon-192.png", "assets/icons/favicon-32.png"];
+const CORE = ["./", "src/style.css", "src/app.js", "src/icons.js", "src/sound.js", "cases/manifest.js", "manifest.webmanifest", "assets/icons/icon-192.png", "assets/icons/favicon-32.png"];
 // files the page asks for with ?v=<commit>: store them under that exact URL
-const VERSIONED = /^(style\.css|app\.js|icons\.js|sound\.js|cases\/[\w-]+\.js)$/;
+const VERSIONED = /^(src\/(style\.css|app\.js|icons\.js|sound\.js)|cases\/[\w-]+\.js)$/;
 const withV = (f) => (VERSIONED.test(f) ? `${f}?v=${V}` : f);
 
 self.addEventListener("install", (e) => {

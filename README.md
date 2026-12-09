@@ -2,6 +2,14 @@
 
 Cold case files for two. Static site, hosted on GitHub Pages. No server, no accounts; progress lives in your browser.
 
+## Layout
+
+- `index.html`, `sw.js`, `manifest.webmanifest`: stay at the root (the service worker's scope depends on it)
+- `src/`: app code and styles
+- `assets/`: images, audio, fonts, icons
+- `cases/`: built, encrypted case files
+- `tools/`: build, smoke test, offline file list
+
 ## Adding a new case
 
 1. Copy `cases-src/pell-island-1994.mjs` to `cases-src/<new-id>.mjs` and rewrite it:
