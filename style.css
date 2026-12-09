@@ -385,3 +385,13 @@ html{scrollbar-color:#4a3b2e var(--bg)}
   .topright{margin-right:5.9rem}
   .topright .caseno{display:none}
 }
+
+/* ---------- objectives + board polish ---------- */
+.obj .hintbtn{display:inline-flex;align-items:center;margin-top:.7rem;min-height:2.2rem;padding:.3rem .9rem;background:transparent;color:var(--gold);border:1px solid var(--gold-d);border-radius:99px;font:600 .82rem var(--mono);text-decoration:none;cursor:pointer;transition:background .15s,color .15s}
+.obj .hintbtn:hover{background:var(--gold);color:#1a140e}
+.obj .hint{border-left:3px solid var(--gold-d);padding:.1rem 0 .1rem .8rem;color:#cfc3aa}
+.obj.locked{border-style:dashed;border-color:#4a3b2e;background:transparent}
+.obj.locked h3,.obj.locked p,.obj.locked .meta{color:#b3a78f}
+.obj.locked .i{color:var(--gold-d)}
+.obj.locked .num{opacity:1;color:#b3a78f;border-style:dashed}
+.board:not(:has(.pin))::after{content:"Your board is empty. Pick a file or suspect from the list to pin it here.";position:absolute;inset:0;display:grid;place-items:center;padding:2rem;text-align:center;font:italic 1.05rem/1.5 var(--serif);color:#4a3321;pointer-events:none}
