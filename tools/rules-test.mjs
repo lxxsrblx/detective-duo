@@ -1,11 +1,14 @@
 // Checks the rules published in the database console against what the game sends. Run after pasting new rules:
 //   node tools/rules-test.mjs
 // It signs in three throwaway anonymous users, plays in the room ZZTEST and deletes everything again.
+import { readFileSync } from "node:fs";
+// every case the site lists must be accepted; the newest is the one used throughout
+const CASES=JSON.parse(readFileSync(new URL("../cases/manifest.js",import.meta.url),"utf8").match(/\[.*\]/)[0]);
 const KEY="AIzaSyBp-9lEhGMnPDZPlbvYrBr_sAvdSCajm48", DB="https://detective-duo-web-default-rtdb.asia-southeast1.firebasedatabase.app";
 const id=(a,b)=>fetch(`https://identitytoolkit.googleapis.com/v1/accounts:${a}?key=${KEY}`,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(b)}).then(r=>r.json());
 const A=await id("signUp",{returnSecureToken:true}), B=await id("signUp",{returnSecureToken:true}), C=await id("signUp",{returnSecureToken:true});
 if(!A.idToken){console.log("anonymous sign-in failed:",A.error?.message);process.exit()}
-const R="ZZTEST", CASE="pell-island-1994", NOW={".sv":"timestamp"};
+const R="ZZTEST", CASE=CASES.at(-1), NOW={".sv":"timestamp"};
 async function t(label,want,method,path,who,body){const r=await fetch(`${DB}/${path}.json${who?`?auth=${who.idToken}`:""}`,{method,body:body===undefined?undefined:JSON.stringify(body)});console.log((r.ok===want?"ok  ":"FAIL")+" "+label+" -> "+r.status)}
 await t("signed-out read blocked",false,"GET",`rooms/${R}`,null);
 await t("listing rooms blocked",false,"GET","rooms",A);
@@ -36,6 +39,7 @@ for(const [name,body] of Object.entries({
   "goes to the archive": {c:"",s:"briefing"},
 })) await t("A "+name,true,"PATCH",me,A,body);
 await t("progress with a time",true,"PUT",mine,A,{code:"DD1."+"x".repeat(40000),who:"A",at:NOW});
+for(const c of CASES) await t("progress accepted for "+c,true,"PUT",`rooms/${R}/p/${c}/${A.localId}`,A,{code:"DD1.x",who:"A"});
 await t("progress too big",false,"PUT",mine,A,{code:"x".repeat(60000),who:"A"});
 await t("unknown case",false,"PUT",`rooms/${R}/p/case-999/${A.localId}`,A,{code:"DD1.x",who:"A"});
 await t("extra field on progress",false,"PATCH",mine,A,{junk:"x"});
