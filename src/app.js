@@ -1014,7 +1014,7 @@
       const by = ((cur.st.s.stickies ||= {})[id] ||= {});
       if (by[who] && by[who][0] >= t) continue;
       by[who] = [t, String(text).slice(0, 120)];
-      if (text) got.push(id);
+      got.push(text ? id : "-" + id); // "-" marks a note taken off
     }
     return got;
   }
@@ -1028,16 +1028,25 @@
     ((cur.st.s.stickies ||= {})[id] ||= {})[who] = [Date.now(), text.trim().slice(0, 120)];
     cur.st.save();
   }
+  const theirStickies = (d) => notesOn(d.id).filter(([who]) => who !== me()).map(([who, [, text]]) => `<div class="sticky theirs"><b>${who === "S" ? "A note" : `Detective ${who}’s note`}</b>${esc(text)}</div>`).join("");
   function stickyHtml(d) {
-    const mine = me(), theirs = notesOn(d.id).filter(([who]) => who !== mine), own = cur.st.s.stickies?.[d.id]?.[mine]?.[1] || "";
-    return theirs.map(([who, [, text]]) => `<div class="sticky theirs"><b>${who === "S" ? "A note" : `Detective ${who}’s note`}</b>${esc(text)}</div>`).join("")
+    const own = cur.st.s.stickies?.[d.id]?.[me()]?.[1] || "";
+    return theirStickies(d)
       + (own ? `<label class="sticky mine"><b>Your note</b><textarea maxlength="120" rows="2">${esc(own)}</textarea></label>`
         : `<button type="button" class="sticky-add">${icon("clip")} Stick a note on this file</button>`);
   }
   function drawStickies(d) {
     const box = $("#stickies"); if (!box) return;
+    const typing = $("textarea", box);
+    if (typing && typing === document.activeElement && box.dataset.doc === d.id) {
+      box.querySelectorAll(".sticky.theirs").forEach((e) => e.remove());
+      box.insertAdjacentHTML("afterbegin", theirStickies(d));
+      return;
+    }
+    box.dataset.doc = d.id;
     box.innerHTML = stickyHtml(d);
-    const wire = (ta) => { ta.oninput = () => (draft = { id: d.id, text: ta.value }); ta.onblur = stickIt; };
+    let pause = 0;
+    const wire = (ta) => { ta.oninput = () => { draft = { id: d.id, text: ta.value }; clearTimeout(pause); pause = setTimeout(stickIt, 500); }; ta.onblur = stickIt; };
     const ta = $("textarea", box); if (ta) wire(ta);
     const add = $(".sticky-add", box);
     if (add) add.onclick = () => {
@@ -1335,6 +1344,7 @@
     const back = id && document.getElementById(id);
     if (back) { back.focus({ preventScroll: true }); if (span) back.setSelectionRange(...span); }
   }
+  const noteTold = {}; // file → when you last heard about its note
   function liveDrain() {
     if (!live || !cur) return;
     const cid = cur.c.id, items = Object.entries(live.pending[cid] || {});
@@ -1352,9 +1362,13 @@
       if (got.q && !got.x) news.push("questioned a suspect");
       if (got.x) news.push(got.x === 1 ? "cracked a lie" : `cracked ${got.x} lies`);
       if (got.l) news.push("linked clues on the board");
-      if (got.n.length) news.push("left a note on a file");
+      // a note arrives in pieces as it's typed: tell you about a file once, not at every pause
+      const fresh = got.n.filter((id) => id[0] !== "-" && !(Date.now() - (noteTold[id] || 0) < 60e3));
+      got.n.forEach((id) => (noteTold[id.replace(/^-/, "")] = Date.now()));
+      if (fresh.length) news.push("left a note on a file");
       if (got.w) board.refresh?.();
-      if (got.n.length && !$("#reader").hidden) { const open = viewList[openIdx]; if (open && !draft) drawStickies(open); }
+      if (got.n.length && !$("#reader").hidden && viewList[openIdx]) drawStickies(viewList[openIdx]);
+      if (got.n.length && !news.length) redrawKeepingInput(); // the list shows the note's words
       if (news.length) { sfx(got.o ? "ding" : "pin"); flash(`${who} ${news.join(" and ")}`); redrawKeepingInput(); }
     });
   }

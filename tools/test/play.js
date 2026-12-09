@@ -137,6 +137,11 @@
       await go("evidence"); $$("#files .file:not(.locked)")[0].click(); await wait();
       const doc = $("#reader-doc h3").textContent;
       $(".sticky-add").click(); $(".sticky textarea").value = "Check the time"; $(".sticky textarea").dispatchEvent(new Event("input"));
+      await wait(1400);
+      ok("a note is sent while its file is still open", mine().n.some((n) => n[3] === "Check the time"));
+      const openId = mine().n[0][0], box = $(".sticky textarea");
+      await partnerSends({ n: [[openId, "B", soon - 10, "Typing"]] });
+      ok("their note appears while I'm typing mine, and my box stays put", /Typing/.test($(".sticky.theirs")?.textContent || "") && $(".sticky textarea") === box && document.activeElement === box);
       $(".reader-x").click(); await wait(900);
       ok("a note stuck on a file is sent", mine().n.some((n) => n[3] === "Check the time"));
       ok("and shows in the evidence list", /Check the time/.test($("#files").textContent));
