@@ -54,15 +54,34 @@
       try { payloads[i] = await readStage(c, i, st.s.keys[i]); } catch { st.s.keys.length = i; break; }
     }
     cur = { c, st, payloads };
+    // coming back after a break (2h+) with progress: the briefing opens with a "Where were we?" card
+    const prev = +st.s.lastAt || 0;
+    cur.back = prev && Date.now() - prev > 2 * 3600e3 && (st.s.keys.length || Object.keys(st.s.read).length) ? prev : 0;
+    st.s.lastAt = Date.now(); st.save();
     rebuild();
   }
   function rebuild() {
     const { c, payloads } = cur;
-    cur.docs = c.docs0.map((d, n) => ({ ...d, stage: 0, id: `0-${n}`, owner: n % 2 ? "B" : "A" }));
-    payloads.forEach((p, i) => p.docs.forEach((d, n) => cur.docs.push({ ...d, stage: i + 1, id: `${i + 1}-${n}`, owner: n % 2 ? "B" : "A" })));
+    cur.docs = c.docs0.map((d, n) => ({ ...d, stage: 0, id: `0-${n}` }));
+    payloads.forEach((p, i) => p.docs.forEach((d, n) => cur.docs.push({ ...d, stage: i + 1, id: `${i + 1}-${n}` })));
+    splitDocs(cur.docs, c);
     cur.talks = c.suspects.map((s) => [...(s.talk || [])]);
     cur.links = [...c.links0];
     payloads.forEach((p) => { (p.talks || []).forEach((t) => cur.talks[t.s].push(t)); cur.links.push(...(p.links || [])); });
+  }
+  // Duo mode: who holds which file. A case can say so itself (owner: "A" or "B" on a doc). Otherwise each batch of
+  // files is ranked by how much it bears on the objective it's there for, and dealt out A, B, A, B down that ranking,
+  // so the two most useful files of every batch land with different detectives. Same files in, same split out, on both phones.
+  function splitDocs(docs, c) {
+    const batches = new Map();
+    docs.forEach((d, k) => { if (!batches.has(d.stage)) batches.set(d.stage, []); batches.get(d.stage).push([d, k]); });
+    for (const [stage, list] of batches) {
+      const o = c.objectives[stage], kw = o ? new Set(words(o.hint + " " + o.q)) : null;
+      const score = (d) => { if (!kw) return 0; const dw = new Set(words(plain(d.title + ". " + d.body))); let n = 0; kw.forEach((w) => { if (dw.has(w)) n += w.length > 6 ? 2 : 1; }); return n; };
+      const ranked = list.map(([d, k]) => [d, k, score(d)]).sort((a, b) => b[2] - a[2] || a[1] - b[1]);
+      let turn = stage % 2; // alternate who gets first pick from batch to batch
+      for (const [d] of ranked) { if (d.owner === "A" || d.owner === "B") continue; d.owner = turn ? "B" : "A"; turn = 1 - turn; }
+    }
   }
   const talkState = (si) => cur.st.s.talk[si] || (cur.st.s.talk[si] = { log: [], asked: {}, cracked: {} });
   const askable = (si) => { const T = talkState(si); return cur.talks[si].filter((it) => !T.asked[it.id] && (!it.needs || T.cracked[it.needs])); };
@@ -101,15 +120,25 @@
     let h = "";
     if (lvl >= 1) h += `<p class="hint"><b>Nudge</b>${esc(o.hint)}</p>`;
     const files = lvl >= 2 ? hintFiles(i) : [];
-    if (lvl >= 2) h += `<p class="hint"><b>Likely files</b>${files.length ? files.map((x) => esc(x.d.title) + (role() !== "solo" && !held(x.d) ? ` (Detective ${x.d.owner})` : "")).join(" · ") : "Re-read the newest files."}</p>`;
+    const askBtn = (d) => (partner() ? ` <button class="link askfile" type="button" data-id="${d.id}">ask for it</button>` : "");
+    if (lvl >= 2) h += `<p class="hint"><b>Likely files</b>${files.length ? files.map((x) => esc(x.d.title) + (role() !== "solo" && !held(x.d) ? ` <span class="whose">(Detective ${x.d.owner}’s${askBtn(x.d)})</span>` : "")).join(" · ") : "Re-read the newest files."}</p>`;
+    if (lvl >= 2 && role() !== "solo" && files.length) {
+      const theirs = files.filter((x) => !held(x.d)).length;
+      if (theirs === files.length) h += `<p class="hint duo"><b>Teamwork</b>All of these are with Detective ${other()}. Ask them to read them out, or to show you.</p>`;
+      else if (theirs) h += `<p class="hint duo"><b>Teamwork</b>You each hold part of this. Compare notes with Detective ${other()}.</p>`;
+    }
     if (lvl >= 3) {
       const kw = hintKeywords(i), mine = files.filter((x) => held(x.d)).slice(0, 2);
       const quotes = mine.map((x) => [x.d.title, bestPassage(x.text, kw)]).filter((q) => q[1]);
-      h += `<p class="hint"><b>Closest passage</b>${quotes.length ? quotes.map(([t, q]) => `<span class="quote">“${esc(q)}” <i>${esc(t)}</i></span>`).join("") : !mine.length && role() !== "solo" ? `The likely files are with Detective ${other()}. Ask them to look.` : "No single line stands out. Re-read the likely files slowly, with the question in mind."}</p>`;
+      // nothing in your own files? point at the line in your partner's file, so you know exactly what to ask about
+      const theirs = !quotes.length && role() !== "solo" ? files.filter((x) => !held(x.d)).map((x) => [x.d, bestPassage(x.text, kw)]).find((q) => q[1]) : null;
+      h += `<p class="hint"><b>Closest passage</b>${quotes.length ? quotes.map(([t, q]) => `<span class="quote">“${esc(q)}” <i>${esc(t)}</i></span>`).join("")
+        : theirs ? `It’s in Detective ${other()}’s file <i>${esc(theirs[0].title)}</i>. Ask them about this line:<span class="quote">“${esc(theirs[1])}”</span>${askBtn(theirs[0])}`
+        : !mine.length && role() !== "solo" ? `The likely files are with Detective ${other()}. Ask them to look.` : "No single line stands out. Re-read the likely files slowly, with the question in mind."}</p>`;
     }
     return h;
   }
-  const hintLabel = (i) => ["Need a hint?", "Show likely files (2 of 3)", "Show closest passage (3 of 3)"][hintLevel(i)];
+  const hintLabel = (i) => ["Need a hint?", "Show likely files (2 of 3)", "Show closest passage (3 of 3)"][hintLevel(i)] || "";
 
   // ---------- views ----------
   const app = $("#app");
@@ -236,9 +265,10 @@
     const margin = gi && !done ? `<p class="pen margin${fresh ? " fresh" : ""}">${note}</p>` : "";
     if (fresh) { st.s.inked = gi; st.save(); }
     const today = new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+    const welcome = cur.back && !done ? welcomeCard(gi) : "";
     const firstRead = !st.s.briefed && !done;
     if (firstRead) { st.s.briefed = true; st.save(); }
-    p.innerHTML = `<div class="dossier"><div class="leftcol"><aside class="facts">${c.victimPhoto ? `<img class="victim" src="${esc(c.victimPhoto)}" alt="The victim">` : ""}
+    p.innerHTML = welcome + `<div class="dossier"><div class="leftcol"><aside class="facts">${c.victimPhoto ? `<img class="victim" src="${esc(c.victimPhoto)}" alt="The victim">` : ""}
         <h3>Case summary</h3><dl>${(c.facts || []).map((f) => `<dt>${esc(f.k)}</dt><dd>${esc(f.v)}</dd>`).join("")}</dl></aside>${nextCard}</div>
       <article class="memo${firstRead ? " reveal" : ""}" aria-label="The case">
         <span class="stampx" aria-hidden="true">${done ? "Closed" : "Reopened"}</span>
@@ -246,8 +276,41 @@
         <dl class="memo-meta"><dt>To</dt><dd>${role() === "solo" ? "Investigator on duty" : `Detective ${role()}`}</dd><dt>From</dt><dd>Cold Case Unit</dd><dt>Date</dt><dd>${today}</dd><dt>Re</dt><dd>${esc(c.title)}</dd>
           <dt>Encl.</dt><dd>${c.docs0.length} files · ${c.suspects.length} suspects · ${c.objectives.length} objectives</dd></dl>${margin}
         <div class="prose">${c.briefing}</div></article></div>` +
-      (last ? `<div class="closed-box"><h2>Case Closed</h2>${last.epilogue}${stats}</div>` : "");
+      (last ? `<div class="closed-box"><h2>Case Closed</h2>${last.epilogue}${stats}${caseStory()}</div>` : "");
+    if ($("#wb-x")) $("#wb-x").onclick = () => { cur.back = 0; $(".welcome")?.remove(); };
     if (firstRead) sfx("paper", 0.6);
+  }
+
+  // "Where were we?": what's waiting since last time, for players who come back after a break
+  function welcomeCard(gi) {
+    const { c, st } = cur, days = Math.floor((Date.now() - cur.back) / 864e5);
+    const when = days >= 2 ? `${days} days` : days === 1 ? "a day" : "a few hours";
+    const unread = cur.docs.filter((d) => held(d) && !st.s.read[d.id]).length;
+    const asks = c.suspects.map((s, i) => [s.name, askable(i).length]).filter(([, n]) => n);
+    const names = asks.map(([n]) => n.split(/\s+/).pop()), nameList = names.length > 2 ? names.slice(0, -1).join(", ") + " and " + names.at(-1) : names.join(" and ");
+    const pins = Object.keys(st.s.board.pins).length, notes = (st.s.notebook || "").trim();
+    const items = [];
+    if (gi) items.push(`<li><span>Last solved</span>Objective ${gi}: ${esc(c.objectives[gi - 1].q)} <b class="pen">${esc(st.s.typed[gi - 1] || "solved")}</b></li>`);
+    items.push(`<li><span>Up now</span>Objective ${gi + 1}: ${esc(c.objectives[gi].q)}</li>`);
+    if (unread) items.push(`<li><span>To read</span><a href="#/${c.id}/evidence">${unread} file${unread > 1 ? "s" : ""} you haven’t opened</a></li>`);
+    if (asks.length) items.push(`<li><span>To ask</span><a href="#/${c.id}/suspects">New questions for ${esc(nameList)}</a></li>`);
+    if (notes) items.push(`<li><span>Your notes</span><button class="link" type="button" id="wb-nb">${notes.split("\n").filter((l) => l.trim()).length} lines in the notebook</button></li>`);
+    else if (pins) items.push(`<li><span>Your board</span><a href="#/${c.id}/board">${pins} pin${pins > 1 ? "s" : ""}, ${st.s.board.links.length} connection${st.s.board.links.length === 1 ? "" : "s"}</a></li>`);
+    setTimeout(() => { if ($("#wb-nb")) $("#wb-nb").onclick = toggleNotebook; });
+    return `<section class="welcome" aria-label="Where were we?"><button class="wb-x" id="wb-x" type="button" aria-label="Dismiss">✕</button>
+      <span class="kick">Where were we?</span><p class="wb-when">Welcome back, Detective${role() === "solo" ? "" : " " + role()}. It’s been ${when}.</p><ul>${items.join("")}</ul></section>`;
+  }
+  // the end of a case: how you got there, objective by objective, plus the lies you broke and the threads you found
+  function caseStory() {
+    const { c, st, payloads } = cur;
+    const steps = c.objectives.map((o, i) => `<li><span class="cs-n">${i + 1}</span><div><p class="cs-q">${esc(o.q)}</p><p class="cs-a"><b class="pen">${esc(st.s.typed[i] || "solved")}</b></p>${payloads[i]?.msg ? `<p class="cs-m">${esc(payloads[i].msg)}</p>` : ""}</div></li>`).join("");
+    const cracks = [];
+    c.suspects.forEach((s, si) => { const T = st.s.talk[si]; if (T) T.log.filter((m) => m.t === "c").forEach((m) => cracks.push(`<li><b>${esc(s.name)}</b> “${esc(m.text)}”</li>`)); });
+    const links = st.s.board.links.map((k) => cur.links.find((l) => l.a + "|" + l.b === k)).filter(Boolean);
+    const lbl = (r) => esc(r.slice(2));
+    return `<section class="story"><h3>How you solved it</h3><ol class="cs-steps">${steps}</ol>
+      ${cracks.length ? `<h4>The lies you broke</h4><ul class="cs-list">${cracks.join("")}</ul>` : ""}
+      ${links.length ? `<h4>Threads on your board</h4><ul class="cs-list">${links.map((l) => `<li><b>${lbl(l.a)} ↔ ${lbl(l.b)}</b> ${esc(l.text)}</li>`).join("")}</ul>` : ""}</section>`;
   }
 
   let filter = "All", query = "";
@@ -562,6 +625,10 @@
         if (hintLevel(i) >= 3) hb.hidden = true; else hb.textContent = hintLabel(i);
       };
       if ((st.s.tries[i] || 0) >= 3 && hintLevel(i) < 3) hb.classList.add("nudge");
+      $(".hints", box).onclick = (e) => {
+        const b = e.target.closest(".askfile"), d = b && cur.docs.find((x) => x.id === b.dataset.id); if (!d || !partner()) return;
+        liveSend("ask", d); sfx("pin"); flash(`Asked ${pWho(partner())} to show you "${d.title}"`); b.disabled = true; b.textContent = "asked";
+      };
       if ($(".acc-open", box)) {
         $(".acc-open", box).onclick = () => openAccuse(i);
         $(".typeit", box).onclick = (e) => { $("form", box).hidden = false; e.target.hidden = true; $("form input", box).focus(); };
@@ -572,23 +639,26 @@
         if (ph.includes("hh:mm") && !/\d{1,2}\s*[:.]?\s*\d{2}/.test(typed)) { msg.className = "msg bad"; msg.textContent = "That doesn't look like a time. Use hh:mm, like 11:30."; return; }
         if (/dollar|number|how many|minutes|age|year/.test(ph) && !/\d/.test(typed)) { msg.className = "msg bad"; msg.textContent = "This answer is a number."; return; }
         const btn = $("button.btn", box); btn.disabled = true; msg.className = "msg"; msg.textContent = "Checking…";
-        const raw = await tryUnlock(c.objectives[i], new FormData(e.target).get("a"));
+        const got = await tryAnswer(c.objectives[i], typed);
         btn.disabled = false;
-        if (!raw) {
-          sfx("wrong"); msg.className = "msg bad"; const tries = (st.s.tries[i] = (st.s.tries[i] || 0) + 1); st.save();
-          msg.textContent = tries >= 3 ? `Not quite (attempt ${tries}). Stuck? Try a hint below.` : "Not quite. Go back through the files.";
+        if (!got) {
+          const tried = ((st.s.tried ||= {})[i] ||= []), key = norm(typed), seen = tried.includes(key);
+          if (!seen) { tried.push(key); if (tried.length > 30) tried.shift(); }
+          sfx("wrong"); msg.className = "msg bad"; const tries = seen ? st.s.tries[i] || 1 : (st.s.tries[i] = (st.s.tries[i] || 0) + 1); st.save();
+          msg.textContent = answerTip(typed, ph, tries, seen);
           if (tries >= 3 && hintLevel(i) < 3) hb.classList.add("nudge");
           return;
         }
-        await solveObjective(i, String(new FormData(e.target).get("a")), raw);
+        await solveObjective(i, got.used, got.raw, typed);
       };
     });
   }
 
   // the shared "objective solved" path, used by the answer form and the accusation
-  async function solveObjective(i, answer, raw) {
+  // answer: the form that unlocked it (shared with a partner); shown: what the player typed, for the red-pen list
+  async function solveObjective(i, answer, raw, shown) {
     const { c, st } = cur;
-    st.s.keys[i] = b64e(raw); st.s.answers[i] = norm(answer); st.s.typed[i] = String(answer).trim().slice(0, 40);
+    st.s.keys[i] = b64e(raw); st.s.answers[i] = norm(answer); st.s.typed[i] = String(shown || answer).trim().slice(0, 40);
     cur.payloads[i] = await readStage(c, i, st.s.keys[i]);
     rebuild(); st.save();
     const closed = i === c.objectives.length - 1, pl = cur.payloads[i];
@@ -601,6 +671,57 @@
 
   // ---------- the accusation: the final "Who killed…?" is answered from a lineup ----------
   function isAccuse(i) { const o = cur && cur.c.objectives[i]; return !!o && i === cur.c.objectives.length - 1 && /^who killed/i.test(o.q); }
+  // ---------- friendlier answers ----------
+  // A "wrong" answer is often the right one written differently. Before saying "not quite", try the forms that mean
+  // exactly the same thing: 9:12 / 09:12 / 9:12 PM / 21:12 · "$1,240.00" / 1240 · "Room 6" / 6 · "the boathouse" /
+  // boathouse · "Dr. Lena Ruiz" / Lena Ruiz. Only same-meaning rewrites, never other guesses, so nothing is given away.
+  const NUMERIC = /dollar|number|how many|minutes|age|year/, NAMEY = /full name|surname/;
+  const ARTICLE = /^(the|a|an)\s+/i, PLACE = /^(at|in|on|by|inside|behind|under|beneath|near|outside|into|next to)\s+(the\s+|a\s+|an\s+)?/i;
+  const FIRM = /[\s,]+(company|co|inc|incorporated|ltd|llc|corp|corporation)\.?$/i;
+  const numbersIn = (t) => t.replace(/(\d),(?=\d{3}\b)/g, "$1").match(/\d+(?:\.\d+)?/g) || [];
+  function answerForms(typed, ph) {
+    const t = String(typed).trim(), out = [t];
+    const add = (x) => { x = String(x).trim().replace(/[.!?]+$/, ""); if (x && !out.some((y) => norm(y) === norm(x))) out.push(x); };
+    add(t);
+    if (/hh:mm/.test(ph)) {
+      const m = t.match(/(\d{1,2})\s*[:.h]?\s*(\d{2})\s*(a\.?\s?m\.?|p\.?\s?m\.?)?/i);
+      if (m && +m[1] <= 23 && +m[2] < 60) {
+        const h = +m[1], mm = m[2], ap = m[3] ? (/p/i.test(m[3]) ? "pm" : "am") : null, p2 = (n) => String(n).padStart(2, "0");
+        const at = (h24) => {
+          const h12 = h24 % 12 || 12, a = h24 < 12 ? "am" : "pm";
+          [`${h12}:${mm}`, `${p2(h12)}:${mm}`, `${h12}:${mm} ${a}`, `${p2(h12)}:${mm} ${a}`, `${h24}:${mm}`, `${p2(h24)}:${mm}`].forEach(add);
+        };
+        if (ap) at(ap === "pm" ? (h % 12) + 12 : h % 12);
+        else if (h > 12 || h === 0) at(h);
+        else { at((h % 12) + 12); at(h % 12); } // no AM/PM given: both readings of the same clock time
+      }
+    } else if (NUMERIC.test(ph)) {
+      const nums = numbersIn(t);
+      if (nums.length === 1) { const n = nums[0]; add(n); add(n.replace(/\.0+$/, "")); add(n.split(".")[0]); add(String(Math.round(+n))); }
+    } else if (NAMEY.test(ph)) {
+      const bare = t.replace(/'s$/i, "").replace(ARTICLE, "");
+      nameVariants(bare).forEach(add);
+      add(bare.replace(FIRM, ""));
+    } else {
+      const a = t.replace(PLACE, ""), b = a.replace(ARTICLE, "");
+      [a, b, t.replace(ARTICLE, ""), b.replace(FIRM, "")].forEach(add);
+    }
+    return out.slice(0, 16);
+  }
+  async function tryAnswer(obj, typed) {
+    const forms = answerForms(typed, (obj.placeholder || "").toLowerCase());
+    const got = await Promise.all(forms.map((f) => tryUnlock(obj, f).catch(() => null)));
+    const k = got.findIndex(Boolean);
+    return k < 0 ? null : { raw: got[k], used: forms[k] };
+  }
+  // a gentle word when it really is wrong
+  function answerTip(typed, ph, tries, seen) {
+    if (seen) return "You've tried that one already. Something else in the files?";
+    if (/full name/.test(ph) && !/\s/.test(typed.trim())) return "Not quite. If you have the right person, try their full name.";
+    if (NUMERIC.test(ph) && numbersIn(typed).length > 1) return "Give just one number.";
+    return tries >= 3 ? `Not quite (attempt ${tries}). Stuck? A hint is right below.` : "Not quite. Go back through the files.";
+  }
+
   function nameVariants(n) {
     const bare = n.replace(/\b(dr|det|sgt|dep|chef|mr|mrs|ms|miss|officer|sheriff)\.?\s+/gi, "").trim(), w = bare.split(/\s+/);
     return [...new Set([n, bare, w.length > 1 ? `${w[0]} ${w[w.length - 1]}` : bare, w[w.length - 1]])];

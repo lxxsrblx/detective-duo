@@ -1274,3 +1274,37 @@ button.rolechip{border:0;cursor:pointer}
 @media (max-width:620px){body:has(.btn.present) .toast{bottom:8.2rem}}
 /* the rise-in animation must let go once it's done: a lingering transform pins "fixed" children to the page instead of the screen */
 .rise{animation-fill-mode:backwards}
+
+/* "Where were we?" */
+.welcome{position:relative;margin:0 0 1.4rem;padding:1rem 1.2rem 1.1rem;background:#f6f1e1;color:var(--paper-ink);border-left:6px solid #5b7fa8;border-radius:3px;box-shadow:0 10px 24px #000a;animation:rise .35s ease backwards}
+.welcome .kick{display:block;font:700 .74rem var(--mono);letter-spacing:.14em;text-transform:uppercase;color:#3d5f86}
+.welcome .wb-when{margin:.3rem 2.2rem .7rem 0;font:400 1.08rem/1.45 var(--type);color:#1d1610}
+.welcome ul{list-style:none;margin:0;padding:0;display:grid;gap:.45rem}
+.welcome li{display:grid;grid-template-columns:6.5rem 1fr;gap:.6rem;align-items:baseline;padding-top:.45rem;border-top:1px dashed #2a211733;font-size:.95rem;line-height:1.45}
+.welcome li>span{font:700 .7rem var(--mono);letter-spacing:.1em;text-transform:uppercase;color:#7a6c55}
+.welcome a,.welcome .link{color:#8a2a1f;font:inherit;font-weight:600;text-decoration:underline;text-underline-offset:2px;margin:0}
+.welcome .pen{margin-left:.35rem;font-family:Caveat,"Segoe Script",cursive;font-size:1.15rem;color:#b3261e;font-weight:500}
+.welcome .wb-x{position:absolute;top:.6rem;right:.6rem;width:2.2rem;height:2.2rem;border:0;border-radius:50%;background:none;color:#5a4a36;cursor:pointer}
+.welcome .wb-x:hover{background:#2a211714}
+@media (max-width:620px){.welcome li{grid-template-columns:1fr;gap:.1rem}}
+
+/* the case-closed story */
+.story{margin-top:1.4rem;padding-top:1rem;border-top:1px dashed #6b5636}
+.story h3{margin:0 0 .8rem;color:var(--gold);font:700 .8rem var(--mono);letter-spacing:.14em;text-transform:uppercase}
+.story h4{margin:1.3rem 0 .5rem;color:#cdbf9f;font:700 .74rem var(--mono);letter-spacing:.12em;text-transform:uppercase}
+.cs-steps{list-style:none;margin:0;padding:0;display:grid;gap:.8rem}
+.cs-steps li{display:grid;grid-template-columns:2rem 1fr;gap:.7rem}
+.cs-n{display:grid;place-items:center;width:2rem;height:2rem;border-radius:50%;border:2px solid var(--gold-d);color:var(--gold);font:700 .85rem var(--mono)}
+.cs-q{margin:.2rem 0 .15rem;color:var(--ink)}
+.cs-a{margin:0}.cs-a .pen{font-family:Caveat,"Segoe Script",cursive;font-size:1.25rem;color:#e9a497;font-weight:500}
+.cs-m{margin:.25rem 0 0;color:#cdbf9f;font-size:.92rem;line-height:1.5}
+.cs-list{margin:0;padding-left:1.1rem;display:grid;gap:.45rem;color:#cdbf9f;font-size:.92rem;line-height:1.5}
+.cs-list b{color:var(--ink)}
+
+/* duo hints */
+.hint.duo{border-left-color:#5fbf6a}
+.hint .whose{color:#6b5a3a;font-size:.92em}
+.hint .askfile{margin:0 0 0 .2rem;color:#8a2a1f;font-weight:700}
+.hint .askfile:disabled{color:#6b5a3a;text-decoration:none}
+.hintbtn[hidden]{display:none}
+.welcome .link{justify-self:start;text-align:left}
