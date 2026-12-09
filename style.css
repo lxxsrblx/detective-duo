@@ -67,9 +67,9 @@ footer{text-align:center;padding:0 0 2.5rem;font-size:.85rem}
 .chip{background:var(--panel);color:var(--dim);border:1px solid var(--line);border-radius:99px;padding:.25rem .85rem;font:600 .8rem var(--mono);cursor:pointer}
 .chip.on{background:var(--gold);color:#1a140e;border-color:var(--gold)}
 .files{display:grid;gap:.6rem}
-.file{display:flex;align-items:center;gap:.9rem;width:100%;text-align:left;background:var(--panel);border:1px solid var(--line);border-left:4px solid #6b5a3e;color:var(--ink);padding:.8rem 1rem;border-radius:6px;cursor:pointer;font:inherit;position:relative}
+.file{display:flex;align-items:center;gap:.9rem;width:100%;text-align:left;background:var(--panel);border:1px solid var(--line);color:var(--ink);padding:.8rem 1rem;border-radius:6px;cursor:pointer;font:inherit;position:relative}
 .file:hover,.file:focus-visible{border-color:var(--gold);background:#271f18}
-.file.unread{border-left-color:var(--red)}
+.file.unread{border-color:#7a2f27;background:#2a1b17}
 .ico{font-size:1.5rem}
 .ft{display:flex;flex-direction:column;min-width:0}
 .ft b{font:700 .98rem var(--mono);overflow:hidden;text-overflow:ellipsis}
@@ -113,7 +113,7 @@ textarea{width:100%;min-height:55vh;background:var(--panel);border:1px solid var
 .doc.report,.doc.transcript,.doc.log,.doc.form,.doc.map,.doc.list,.doc.memo{font-family:var(--mono);font-size:.9rem;line-height:1.55}
 .doc.diary,.doc.letter{background-color:#f6ecc9;font-style:italic}
 .doc.news{background-color:#e0d8c3;border:1px solid #bdb298}
-.doc.memo{background-color:#e6e9ee;border-left:6px solid #5b6b86}
+.doc.memo{background-color:#e6e9ee;border:1px solid #5b6b86}
 .hand{color:#1d3a8a;font-family:"Segoe Script","Bradley Hand","Comic Sans MS",cursive;font-style:normal;font-size:.95em}
 .doc table{width:100%;border-collapse:collapse;font:.82rem var(--mono);margin:.5rem 0}
 .doc th,.doc td{border-bottom:1px solid #b9ac8e;padding:.35rem .4rem;text-align:left;vertical-align:top}
