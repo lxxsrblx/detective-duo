@@ -404,3 +404,9 @@ html{scrollbar-color:#4a3b2e var(--bg)}
   .topright{margin-right:6.1rem}
   .back{min-height:2.5rem}
 }
+
+@media (max-width:620px){
+  .casehead{padding-top:.8rem}
+  .topline{min-height:2.5rem}
+  .casehead h1{margin-top:.9rem}
+}
