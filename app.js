@@ -10,9 +10,10 @@
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
-  const GROUPS = { report: "Reports", transcript: "Statements", diary: "Personal", letter: "Personal", memo: "Personal", ledger: "Records", log: "Records", form: "Records", list: "Records", map: "Records", news: "Press" };
-  const ICON = { report: "📋", transcript: "🎙️", diary: "📓", letter: "✉️", memo: "⚖️", ledger: "📒", log: "🕒", form: "🗂️", list: "📃", map: "🗺️", news: "📰" };
-  const KIND = { report: "Report", transcript: "Statement", diary: "Diary", letter: "Letter", memo: "Memo", ledger: "Ledger", log: "Log", form: "Record", list: "Inventory", map: "Map", news: "Press clipping" };
+  const GROUPS = { report: "Reports", transcript: "Statements", diary: "Personal", letter: "Personal", memo: "Personal", ledger: "Records", log: "Records", form: "Records", list: "Records", map: "Records", news: "Press", photo: "Photos" };
+  const ICON = { report: "📋", transcript: "🎙️", diary: "📓", letter: "✉️", memo: "⚖️", ledger: "📒", log: "🕒", form: "🗂️", list: "📃", map: "🗺️", news: "📰", photo: "📷" };
+  const KIND = { report: "Report", transcript: "Statement", diary: "Diary", letter: "Letter", memo: "Memo", ledger: "Ledger", log: "Log", form: "Record", list: "Inventory", map: "Map", news: "Press clipping", photo: "Photograph" };
+  const icoOf = (d) => d.thumb ? `<span class="ico pic"><img src="${esc(d.thumb)}" alt="" loading="lazy"></span>` : `<span class="ico">${ICON[d.kind] || "📄"}</span>`;
 
   // ---------- crypto ----------
   async function deriveKey(answer, saltB64) {
@@ -83,7 +84,7 @@
         return `<a class="folder ${done ? "closed" : ""}" href="#/${c.id}">
           <span class="clip" aria-hidden="true"></span>
           <span class="tab-label">${done ? "CLOSED" : n ? "OPEN" : "NEW"}</span>
-          <p class="caseno">CASE No. ${esc(c.caseNo || "")}</p>
+          ${c.cover ? `<img class="cover" src="${esc(c.cover)}" alt="" loading="lazy">` : ""}<p class="caseno">CASE No. ${esc(c.caseNo || "")}</p>
           <h3>${esc(c.title)}</h3><p class="meta">${esc(c.tagline)}</p>
           <p class="diff" title="Difficulty">${stars(c.difficulty || 3)} <small>difficulty</small></p>
           <ol class="steps sm">${c.objectives.map((_, i) => `<li class="${i < n ? "on" : ""}"></li>`).join("")}</ol>
@@ -140,7 +141,7 @@
       stats = `<div class="rank"><b>Rank: ${rank}</b><span>Lies cracked ${cracked}/${lies}</span><span>Connections ${st.s.board.links.length}/${cur.links.length}</span><span>Hints used ${hints}</span><span>Bad bluffs ${wrong}</span></div>`;
     }
     const done = !!last;
-    p.innerHTML = `<div class="dossier"><aside class="facts"><span class="state ${done ? "ok" : ""}">${done ? "CLOSED" : "UNSOLVED"}</span>
+    p.innerHTML = `<div class="dossier"><aside class="facts"><span class="state ${done ? "ok" : ""}">${done ? "CLOSED" : "UNSOLVED"}</span>${c.victimPhoto ? `<img class="victim" src="${esc(c.victimPhoto)}" alt="The victim, Edie Marsh">` : ""}
         <h3>Case summary</h3><dl>${(c.facts || []).map((f) => `<dt>${esc(f.k)}</dt><dd>${esc(f.v)}</dd>`).join("")}</dl></aside>
       <div><h2 class="sect">The Case</h2><div class="prose">${c.briefing}</div></div></div>` +
       (last ? `<div class="closed-box"><h2>Case Closed</h2>${last.epilogue}${stats}</div>` : `<p><a class="btn" href="#/${c.id}/evidence">Open the evidence box →</a></p>`);
@@ -159,7 +160,7 @@
       list.sort((a, b) => b.stage - a.stage);
       $("#files").innerHTML = list.length ? list.map((d) => `
         <button class="file ${d.kind} ${st.s.read[d.id] ? "" : "unread"}" data-id="${d.id}">
-          <span class="ico">${ICON[d.kind] || "📄"}</span>
+          ${icoOf(d)}
           <span class="ft"><b>${esc(d.title)}</b><small>${KIND[d.kind] || ""} · ${d.meta}</small></span>
           ${st.s.read[d.id] ? "" : '<span class="new">NEW</span>'}</button>`).join("") : `<p class="meta">Nothing matches.</p>`;
     };
@@ -178,7 +179,7 @@
         const T = talkState(i), q = askable(i).length, out = st.s.cleared[i];
         const lies = cur.talks[i].filter((it) => it.lie), done = lies.filter((it) => T.cracked[it.id]).length;
         return `<div class="card sus ${out ? "out" : ""}" style="--h:${(i * 47 + 18) % 360}">
-          <div class="mug" aria-hidden="true"><svg viewBox="0 0 64 64"><circle cx="32" cy="24" r="12"/><path d="M8 64c2-18 14-24 24-24s22 6 24 24z"/></svg>${out ? '<span class="cleared">CLEARED</span>' : ""}</div>
+          <div class="mug" aria-hidden="true">${s.photo ? `<img src="${esc(s.photo)}" alt="" loading="lazy">` : '<svg viewBox="0 0 64 64"><circle cx="32" cy="24" r="12"/><path d="M8 64c2-18 14-24 24-24s22 6 24 24z"/></svg>'}${out ? '<span class="cleared">CLEARED</span>' : ""}</div>
           <div class="who"><h3>${esc(s.name)}</h3><p class="role">${esc(s.role)}</p></div>
           <p class="note">${esc(s.note)}</p>
           <p class="status">${q ? `<b class="pip">${q}</b> new question${q > 1 ? "s" : ""}` : "No new questions"}${lies.length ? ` · <span class="${done === lies.length ? "ok" : ""}">${done}/${lies.length} lies cracked</span>` : ""}</p>
@@ -205,7 +206,7 @@
     };
     const qs = askable(si);
     p.innerHTML = `<a class="back" href="#/${c.id}/suspects">← All suspects</a>
-      <h2 class="sect">${esc(S.name)} <span class="meta">${esc(S.role)}</span></h2>
+      <div class="talkhead">${S.photo ? `<img class="avatar" src="${esc(S.photo)}" alt="">` : ""}<div><h2>${esc(S.name)}</h2><p class="meta">${esc(S.role)}</p></div></div>
       <div class="chat" id="chat">${T.log.map(bubble).join("")}</div>
       <div class="ask">
         <h4>Ask about…</h4>
@@ -241,7 +242,7 @@
   // ---------- evidence picker (for interviews) ----------
   function openPicker(cb) {
     const list = [...cur.docs].sort((a, b) => b.stage - a.stage);
-    $("#picker-list").innerHTML = list.map((d) => `<button class="file" data-t="${esc(d.title)}"><span class="ico">${ICON[d.kind] || "📄"}</span><span class="ft"><b>${esc(d.title)}</b><small>${KIND[d.kind] || ""} · ${d.meta}</small></span></button>`).join("");
+    $("#picker-list").innerHTML = list.map((d) => `<button class="file" data-t="${esc(d.title)}">${icoOf(d)}<span class="ft"><b>${esc(d.title)}</b><small>${KIND[d.kind] || ""} · ${d.meta}</small></span></button>`).join("");
     $("#picker").hidden = false; document.body.classList.add("noscroll");
     $("#picker-list").onclick = (e) => { const f = e.target.closest(".file"); if (!f) return; const t = f.dataset.t; closePicker(); cb(t); };
   }
@@ -252,11 +253,11 @@
   function board(p) {
     const { c, st, docs } = cur;
     const B = st.s.board;
-    const items = [...docs.map((d) => ({ ref: "d:" + d.title, label: d.title, ico: ICON[d.kind] || "📄" })), ...c.suspects.map((s) => ({ ref: "s:" + s.name, label: s.name, ico: "👤" }))];
+    const items = [...docs.map((d) => ({ ref: "d:" + d.title, label: d.title, ico: ICON[d.kind] || "📄", img: d.thumb })), ...c.suspects.map((s) => ({ ref: "s:" + s.name, label: s.name, ico: "👤", img: s.photo }))];
     const byRef = Object.fromEntries(items.map((i) => [i.ref, i]));
     p.innerHTML = `<h2 class="sect">Evidence Board <span class="meta"><span id="cnt"></span></span></h2>
       <p class="meta">Pin files and suspects, drag them around, then <b>tap one pin, then another</b> to run a string between them. Real connections stay; false ones go slack.</p>
-      <div class="boardwrap"><aside class="tray" id="tray"><h4>Pin to board</h4>${items.map((i) => `<button class="trayitem" data-ref="${esc(i.ref)}"><span>${i.ico}</span>${esc(i.label)}</button>`).join("")}</aside>
+      <div class="boardwrap"><aside class="tray" id="tray"><h4>Pin to board</h4>${items.map((i) => `<button class="trayitem" data-ref="${esc(i.ref)}">${i.img ? `<img src="${esc(i.img)}" alt="" loading="lazy">` : `<span>${i.ico}</span>`}${esc(i.label)}</button>`).join("")}</aside>
       <div class="board" id="board"><svg id="strings" aria-hidden="true"></svg></div></div>
       <div id="found"></div>`;
     const boardEl = $("#board"), svg = $("#strings");
@@ -285,7 +286,7 @@
       if (!el) {
         el = document.createElement("div"); el.className = "pin " + (ref[0] === "s" ? "sus" : "doc"); el.dataset.pin = ref; el.tabIndex = 0;
         el.style.setProperty("--tilt", ((ref.length * 7) % 5) - 2 + "deg");
-        el.innerHTML = `<span class="push"></span><span class="pl">${it.ico} ${esc(it.label)}</span><button class="px" aria-label="Unpin" title="Unpin">×</button>`;
+        el.innerHTML = `<span class="push"></span>${it.img ? `<img src="${esc(it.img)}" alt="" draggable="false">` : ""}<span class="pl">${it.img ? "" : it.ico + " "}${esc(it.label)}</span><button class="px" aria-label="Unpin" title="Unpin">×</button>`;
         boardEl.append(el); wire(el, ref);
       }
       const pos = B.pins[ref]; el.style.left = pos.x * 100 + "%"; el.style.top = pos.y * 100 + "%";
