@@ -1,11 +1,12 @@
 // Build tool: cases-src/*.mjs (readable, has the answers)  ->  cases/*.js (encrypted)
 //
-//   node tools/build.mjs
+//   node tools/build.mjs <id>   builds one case, leaving the others as they are
+//   node tools/build.mjs        builds all (a rebuilt case resets players' progress on it)
 //
 // Each objective's accepted answers are used to derive keys (PBKDF2) that wrap a
 // random stage key; the stage key encrypts the documents that objective unlocks.
 // The site can only decrypt a stage by typing a correct answer.
-import { readdir, writeFile, mkdir } from "node:fs/promises";
+import { readdir, readFile, writeFile, mkdir } from "node:fs/promises";
 import { webcrypto as crypto } from "node:crypto";
 import { pathToFileURL } from "node:url";
 import path from "node:path";
@@ -98,7 +99,9 @@ export async function buildCase(src) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   await mkdir(path.join(root, "cases"), { recursive: true });
   const srcDir = path.join(root, "cases-src");
-  const files = (await readdir(srcDir)).filter((f) => f.endsWith(".mjs"));
+  const only = process.argv[2];
+  const files = (await readdir(srcDir)).filter((f) => f.endsWith(".mjs") && (!only || f === `${only}.mjs`));
+  if (!files.length) throw new Error(`no case source for "${only}"`);
   const built = [];
   for (const f of files) {
     const src = (await import(pathToFileURL(path.join(srcDir, f)).href)).default;
@@ -110,6 +113,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   // manifest lists every built case file that exists (so cases built on another machine stay listed)
   const have = (await readdir(path.join(root, "cases"))).filter((f) => f.endsWith(".js") && f !== "manifest.js").map((f) => f.slice(0, -3));
   const order = Object.fromEntries(built.map((b) => [b.id, b.order]));
-  have.sort((a, b) => (order[a] ?? 99) - (order[b] ?? 99) || a.localeCompare(b));
+  if (only) {
+    // keep the listed order, and put a new case at the end
+    const listed = JSON.parse((await readFile(path.join(root, "cases", "manifest.js"), "utf8")).match(/\[.*\]/)[0]);
+    const at = (x) => (listed.includes(x) ? listed.indexOf(x) : listed.length);
+    have.sort((a, b) => at(a) - at(b) || a.localeCompare(b));
+  } else have.sort((a, b) => (order[a] ?? 99) - (order[b] ?? 99) || a.localeCompare(b));
   await writeFile(path.join(root, "cases", "manifest.js"), `window.CASE_FILES=${JSON.stringify(have)};\n`);
 }
