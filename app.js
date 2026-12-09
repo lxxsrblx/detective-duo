@@ -40,7 +40,7 @@
   const cases = [];
   const store = (c) => {
     const K = "dd:" + c.id;
-    const base = { keys: [], answers: {}, read: {}, cleared: {}, hinted: {}, hintsUsed: {}, talk: {}, board: { pins: {}, links: [] }, stats: { wrong: 0 } };
+    const base = { keys: [], answers: {}, read: {}, cleared: {}, hinted: {}, hintsUsed: {}, tries: {}, role: "solo", talk: {}, board: { pins: {}, links: [] }, stats: { wrong: 0 } };
     const s = Object.assign(base, JSON.parse(localStorage.getItem(K) || "{}"));
     return { s, save: () => localStorage.setItem(K, JSON.stringify(s)), K };
   };
@@ -58,14 +58,58 @@
   }
   function rebuild() {
     const { c, payloads } = cur;
-    cur.docs = c.docs0.map((d, n) => ({ ...d, stage: 0, id: `0-${n}` }));
-    payloads.forEach((p, i) => p.docs.forEach((d, n) => cur.docs.push({ ...d, stage: i + 1, id: `${i + 1}-${n}` })));
+    cur.docs = c.docs0.map((d, n) => ({ ...d, stage: 0, id: `0-${n}`, owner: n % 2 ? "B" : "A" }));
+    payloads.forEach((p, i) => p.docs.forEach((d, n) => cur.docs.push({ ...d, stage: i + 1, id: `${i + 1}-${n}`, owner: n % 2 ? "B" : "A" })));
     cur.talks = c.suspects.map((s) => [...(s.talk || [])]);
     cur.links = [...c.links0];
     payloads.forEach((p) => { (p.talks || []).forEach((t) => cur.talks[t.s].push(t)); cur.links.push(...(p.links || [])); });
   }
   const talkState = (si) => cur.st.s.talk[si] || (cur.st.s.talk[si] = { log: [], asked: {}, cracked: {} });
   const askable = (si) => { const T = talkState(si); return cur.talks[si].filter((it) => !T.asked[it.id] && (!it.needs || T.cracked[it.needs])); };
+
+  // ---------- duo mode: each detective holds half of the files ----------
+  const role = () => (cur && (cur.st.s.role === "A" || cur.st.s.role === "B") ? cur.st.s.role : "solo");
+  const held = (d) => role() === "solo" || d.owner === role();
+  const other = () => (role() === "A" ? "B" : "A");
+  const partnerMsg = () => `Detective ${other()} holds this file. Ask them to read it to you.`;
+
+  // ---------- tiered hints ----------
+  const STOP = new Set("the and that this with from have they were what when where which their there about into over than then them been your will would could should does did not but for are was who how has had its his her she him you out one all any can may our also only both each after before while".split(" "));
+  const words = (t) => (t.toLowerCase().match(/[a-z]{4,}/g) || []).filter((w) => !STOP.has(w));
+  const plain = (h) => h.replace(/<[^>]+>/g, " ").replace(/&[a-z#0-9]+;/g, " ").replace(/\s+/g, " ").trim();
+  function hintKeywords(i) { const o = cur.c.objectives[i]; return new Set(words(o.hint + " " + o.q)); }
+  function hintFiles(i) {
+    const kw = hintKeywords(i);
+    return cur.docs.map((d) => {
+      const text = plain(d.title + ". " + d.body), dw = new Set(words(text));
+      let score = 0; kw.forEach((w) => { if (dw.has(w)) score += w.length > 6 ? 2 : 1; });
+      return { d, score, text };
+    }).filter((x) => x.score > 0).sort((a, b) => b.score - a.score).slice(0, 3);
+  }
+  function bestPassage(text, kw) {
+    let best = null, top = 1; // needs at least two matching clue words, so a stray name never counts
+    text.split(/(?<=[.!?])\s+(?=[A-Z"“])/).forEach((sen) => {
+      if (sen.length < 40 || sen.length > 420) return;
+      let sc = 0; new Set(words(sen)).forEach((w) => { if (kw.has(w)) sc += 1; });
+      if (sc > top) { top = sc; best = sen; }
+    });
+    return best && best.length > 240 ? best.slice(0, 237) + "…" : best;
+  }
+  const hintLevel = (i) => Math.min(3, +cur.st.s.hinted[i] || 0);
+  function hintHtml(i) {
+    const lvl = hintLevel(i), o = cur.c.objectives[i];
+    let h = "";
+    if (lvl >= 1) h += `<p class="hint"><b>Nudge</b>${esc(o.hint)}</p>`;
+    const files = lvl >= 2 ? hintFiles(i) : [];
+    if (lvl >= 2) h += `<p class="hint"><b>Likely files</b>${files.length ? files.map((x) => esc(x.d.title) + (role() !== "solo" && !held(x.d) ? ` (Detective ${x.d.owner})` : "")).join(" · ") : "Re-read the newest files."}</p>`;
+    if (lvl >= 3) {
+      const kw = hintKeywords(i), mine = files.filter((x) => held(x.d)).slice(0, 2);
+      const quotes = mine.map((x) => [x.d.title, bestPassage(x.text, kw)]).filter((q) => q[1]);
+      h += `<p class="hint"><b>Closest passage</b>${quotes.length ? quotes.map(([t, q]) => `<span class="quote">“${esc(q)}” <i>${esc(t)}</i></span>`).join("") : !mine.length && role() !== "solo" ? `The likely files are with Detective ${other()}. Ask them to look.` : "No single line stands out. Re-read the likely files slowly, with the question in mind."}</p>`;
+    }
+    return h;
+  }
+  const hintLabel = (i) => ["Need a hint?", "Show likely files (2 of 3)", "Show closest passage (3 of 3)"][hintLevel(i)];
 
   // ---------- views ----------
   const app = $("#app");
@@ -114,7 +158,7 @@
     const syncCode = tab === "sync" ? sub : null;
     if (syncCode) tab = "briefing";
     tab = TABS.includes(tab) ? tab : "briefing";
-    const unread = cur.docs.filter((d) => !st.s.read[d.id]).length;
+    const unread = cur.docs.filter((d) => held(d) && !st.s.read[d.id]).length;
     const newQs = c.suspects.reduce((a, _, i) => a + askable(i).length, 0);
     const pip = (k) => (k ? ` <b class="pip">${k}</b>` : "");
     const shownTab = tab === "talk" ? "suspects" : tab;
@@ -124,7 +168,7 @@
         <div class="topline"><a class="back" href="#/">← Archive</a><span class="topright"><button class="btn small" id="share" aria-label="Share progress">${icon("share")}<span class="lbl"> Share progress</span></button><span class="caseno">CASE No. ${esc(c.caseNo || "")}</span></span></div>
         <h1>${esc(c.title)}</h1><p class="meta">${esc(c.tagline)}</p>
         <div class="progress"><ol class="steps">${c.objectives.map((_, i) => `<li class="${i < n ? "on" : ""}" title="Objective ${i + 1}"></li>`).join("")}</ol>
-          <span class="meta">${closed ? "CASE CLOSED" : `${n} of ${t} objectives solved`}</span></div>
+          <span class="meta">${closed ? "CASE CLOSED" : `${n} of ${t} objectives solved`}</span>${role() !== "solo" ? `<a class="rolechip" href="#/${id}/briefing" title="Change how you're playing">Detective ${role()}</a>` : ""}</div>
       </header>
       <nav class="tabs" aria-label="Case sections">${TAB_UI.map(([k, ic, l, pp]) => `<a href="#/${id}/${k}" class="${k === shownTab ? "on" : ""}"><span class="ti" aria-hidden="true">${ic}</span><span class="tl">${l}</span>${pp}</a>`).join("")}</nav>
       <main class="wrap rise ${tab === "board" ? "wide" : ""}" id="pane"></main>
@@ -149,24 +193,32 @@
       stats = `<div class="rank"><b>Rank: ${rank}</b><span>Lies cracked ${cracked}/${lies}</span><span>Connections ${st.s.board.links.length}/${cur.links.length}</span><span>Hints used ${hints}</span><span>Bad bluffs ${wrong}</span></div>`;
     }
     const done = !!last;
-    p.innerHTML = `<div class="dossier"><aside class="facts"><span class="state ${done ? "ok" : ""}">${done ? "CLOSED" : "UNSOLVED"}</span>${c.victimPhoto ? `<img class="victim" src="${esc(c.victimPhoto)}" alt="The victim">` : ""}
+    const MODES = [["solo", "Solo", "You see every file."], ["A", "Detective A", "You hold half the files. Your partner holds the rest."], ["B", "Detective B", "You hold half the files. Your partner holds the rest."]];
+    const modeCard = done ? "" : `<section class="duo"><h3>How are you playing?</h3>
+      <div class="duo-opts" role="radiogroup" aria-label="How are you playing?">${MODES.map(([k, t, d]) => `<button type="button" class="duo-opt ${role() === k ? "on" : ""}" role="radio" aria-checked="${role() === k}" data-role="${k}"><b>${t}</b><span>${d}</span></button>`).join("")}</div>
+      ${role() !== "solo" ? `<p class="meta">One of you picks A, the other B. Read your files aloud, listen to your partner's, and use <b>Share progress</b> to stay in sync. You can only present evidence you hold.</p>` : ""}</section>`;
+    p.innerHTML = modeCard + `<div class="dossier"><aside class="facts"><span class="state ${done ? "ok" : ""}">${done ? "CLOSED" : "UNSOLVED"}</span>${c.victimPhoto ? `<img class="victim" src="${esc(c.victimPhoto)}" alt="The victim">` : ""}
         <h3>Case summary</h3><dl>${(c.facts || []).map((f) => `<dt>${esc(f.k)}</dt><dd>${esc(f.v)}</dd>`).join("")}</dl></aside>
       <div><h2 class="sect">The Case</h2><div class="prose">${c.briefing}</div></div></div>` +
       (last ? `<div class="closed-box"><h2>Case Closed</h2>${last.epilogue}${stats}</div>` : `<p><a class="btn" href="#/${c.id}/evidence">Open the evidence box →</a></p>`);
+    p.querySelectorAll(".duo-opt").forEach((b) => (b.onclick = () => { st.s.role = b.dataset.role; st.save(); sfx("pin", 0.8); route(true); }));
   }
 
   let filter = "All", query = "";
   function evidence(p) {
     const { docs, st } = cur;
     const groups = ["All", ...new Set(docs.map((d) => GROUPS[d.kind] || "Other"))];
-    p.innerHTML = `<h2 class="sect">Evidence Box <span class="meta">${docs.length} files</span></h2>
+    p.innerHTML = `<h2 class="sect">Evidence Box <span class="meta">${role() === "solo" ? `${docs.length} files` : `${docs.filter(held).length} yours · ${docs.filter((d) => !held(d)).length} with Detective ${other()}`}</span></h2>
       <div class="tools"><input id="q" type="search" placeholder="Search the files…" value="${esc(query)}">
       <div class="chips">${groups.map((g) => `<button class="chip ${g === filter ? "on" : ""}" data-g="${g}">${g}</button>`).join("")}</div></div><div id="files" class="files"></div>`;
     const draw = () => {
       const q = query.toLowerCase();
-      const list = docs.filter((d) => (filter === "All" || GROUPS[d.kind] === filter) && (!q || (d.title + " " + d.body.replace(/<[^>]+>/g, " ")).toLowerCase().includes(q)));
-      list.sort((a, b) => b.stage - a.stage);
-      $("#files").innerHTML = list.length ? list.map((d) => `
+      const list = docs.filter((d) => (filter === "All" || GROUPS[d.kind] === filter) && (!q || (d.title + (held(d) ? " " + d.body.replace(/<[^>]+>/g, " ") : "")).toLowerCase().includes(q)));
+      list.sort((a, b) => b.stage - a.stage || held(b) - held(a));
+      $("#files").innerHTML = list.length ? list.map((d) => !held(d) ? `
+        <button class="file locked" data-id="${d.id}" aria-label="${esc(d.title)}, held by Detective ${d.owner}">
+          <span class="ico">${icon("lock")}</span>
+          <span class="ft"><b>${esc(d.title)}</b><small>${KIND[d.kind] || ""} · held by Detective ${d.owner}</small></span></button>` : `
         <button class="file ${d.kind} ${st.s.read[d.id] ? "" : "unread"}" data-id="${d.id}">
           ${icoOf(d)}
           <span class="ft"><b>${esc(d.title)}</b><small>${KIND[d.kind] || ""} · ${d.meta}</small></span>
@@ -175,7 +227,7 @@
     draw();
     $("#q").oninput = (e) => { query = e.target.value; draw(); };
     p.querySelectorAll(".chip").forEach((b) => (b.onclick = () => { filter = b.dataset.g; evidence(p); }));
-    $("#files").onclick = (e) => { const f = e.target.closest(".file"); if (f) openDoc(f.dataset.id); };
+    $("#files").onclick = (e) => { const f = e.target.closest(".file"); if (!f) return; if (f.classList.contains("locked")) return flash(partnerMsg()); openDoc(f.dataset.id); };
   }
 
   // ---------- suspects hub ----------
@@ -278,9 +330,9 @@
   // ---------- evidence picker (for interviews) ----------
   function openPicker(cb) {
     const list = [...cur.docs].sort((a, b) => b.stage - a.stage);
-    $("#picker-list").innerHTML = list.map((d) => `<button class="file" data-t="${esc(d.title)}">${icoOf(d)}<span class="ft"><b>${esc(d.title)}</b><small>${KIND[d.kind] || ""} · ${d.meta}</small></span></button>`).join("");
+    $("#picker-list").innerHTML = list.map((d) => held(d) ? `<button class="file" data-t="${esc(d.title)}">${icoOf(d)}<span class="ft"><b>${esc(d.title)}</b><small>${KIND[d.kind] || ""} · ${d.meta}</small></span></button>` : `<button class="file locked" data-locked="1"><span class="ico">${icon("lock")}</span><span class="ft"><b>${esc(d.title)}</b><small>Held by Detective ${d.owner}. They can present it.</small></span></button>`).join("");
     $("#picker").hidden = false; document.body.classList.add("noscroll"); modalOpen($("#picker"));
-    $("#picker-list").onclick = (e) => { const f = e.target.closest(".file"); if (!f) return; const t = f.dataset.t; closePicker(); cb(t); };
+    $("#picker-list").onclick = (e) => { const f = e.target.closest(".file"); if (!f) return; if (f.dataset.locked) return flash(partnerMsg()); const t = f.dataset.t; closePicker(); cb(t); };
   }
   function closePicker() { $("#picker").hidden = true; document.body.classList.remove("noscroll"); modalClose(); }
   $("#picker").addEventListener("click", (e) => { if (e.target.closest("[data-pclose]")) closePicker(); });
@@ -289,7 +341,7 @@
   function board(p) {
     const { c, st, docs } = cur;
     const B = st.s.board;
-    const items = [...docs.map((d) => ({ ref: "d:" + d.title, label: d.title, ico: ICON(d.kind), img: d.thumb })), ...c.suspects.map((s) => ({ ref: "s:" + s.name, label: s.name, ico: icon("user"), img: s.photo }))];
+    const items = [...docs.map((d) => ({ ref: "d:" + d.title, label: d.title, ico: ICON(d.kind), img: held(d) ? d.thumb : undefined })), ...c.suspects.map((s) => ({ ref: "s:" + s.name, label: s.name, ico: icon("user"), img: s.photo }))];
     const byRef = Object.fromEntries(items.map((i) => [i.ref, i]));
     p.innerHTML = `<h2 class="sect">Evidence Board <span class="meta"><span id="cnt"></span></span></h2>
       <p class="meta">Pin files and suspects, drag them around, then <b>tap one pin, then another</b> to run a string between them. Keyboard: Tab to a pin, Enter to select it, arrow keys to move it (Shift for bigger steps). Real connections stay; false ones go slack.</p>
@@ -396,18 +448,31 @@
       return `<div class="obj open" data-i="${i}"><span class="num">${i + 1}</span><h3>Objective ${i + 1}</h3><p>${esc(o.q)}</p>
         <form><input name="a" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${esc(o.placeholder)}" required><button class="btn">Submit</button></form>
         <p class="msg" aria-live="polite"></p>
-        <button class="link hintbtn" type="button">${st.s.hinted[i] ? "Hide hint" : "Need a hint?"}</button>
-        <p class="hint" ${st.s.hinted[i] ? "" : "hidden"}>${esc(o.hint)}</p></div>`;
+        <div class="hints" aria-live="polite">${hintHtml(i)}</div>
+        <button class="link hintbtn" type="button" ${hintLevel(i) >= 3 ? "hidden" : ""}>${hintLabel(i)}</button></div>`;
     }).join("") + `</div>`;
     p.querySelectorAll(".obj[data-i]").forEach((box) => {
-      const i = +box.dataset.i, msg = $(".msg", box), hint = $(".hint", box);
-      $(".hintbtn", box).onclick = (e) => { hint.hidden = !hint.hidden; st.s.hinted[i] = !hint.hidden; if (!hint.hidden) { st.s.hintsUsed[i] = true; sfx("paper", 0.7); } st.save(); e.target.textContent = hint.hidden ? "Need a hint?" : "Hide hint"; };
+      const i = +box.dataset.i, msg = $(".msg", box), hb = $(".hintbtn", box);
+      hb.onclick = () => {
+        st.s.hinted[i] = hintLevel(i) + 1; st.s.hintsUsed[i] = true; st.save(); sfx("paper", 0.7);
+        $(".hints", box).innerHTML = hintHtml(i); hb.classList.remove("nudge");
+        if (hintLevel(i) >= 3) hb.hidden = true; else hb.textContent = hintLabel(i);
+      };
+      if ((st.s.tries[i] || 0) >= 3 && hintLevel(i) < 3) hb.classList.add("nudge");
       $("form", box).onsubmit = async (e) => {
         e.preventDefault();
+        const typed = String(new FormData(e.target).get("a")), ph = (c.objectives[i].placeholder || "").toLowerCase();
+        if (ph.includes("hh:mm") && !/\d{1,2}\s*[:.]?\s*\d{2}/.test(typed)) { msg.className = "msg bad"; msg.textContent = "That doesn't look like a time. Use hh:mm, like 11:30."; return; }
+        if (/dollar|number|how many|minutes|age|year/.test(ph) && !/\d/.test(typed)) { msg.className = "msg bad"; msg.textContent = "This answer is a number."; return; }
         const btn = $("button.btn", box); btn.disabled = true; msg.className = "msg"; msg.textContent = "Checking…";
         const raw = await tryUnlock(c.objectives[i], new FormData(e.target).get("a"));
         btn.disabled = false;
-        if (!raw) { sfx("wrong"); msg.className = "msg bad"; msg.textContent = "Not quite. Go back through the files."; return; }
+        if (!raw) {
+          sfx("wrong"); msg.className = "msg bad"; const tries = (st.s.tries[i] = (st.s.tries[i] || 0) + 1); st.save();
+          msg.textContent = tries >= 3 ? `Not quite (attempt ${tries}). Stuck? Try a hint below.` : "Not quite. Go back through the files.";
+          if (tries >= 3 && hintLevel(i) < 3) hb.classList.add("nudge");
+          return;
+        }
         st.s.keys[i] = b64e(raw); st.s.answers[i] = norm(new FormData(e.target).get("a"));
         cur.payloads[i] = await readStage(c, i, st.s.keys[i]);
         rebuild(); st.save();
@@ -506,7 +571,7 @@
   // ---------- document reader ----------
   let openIdx = -1, viewList = [];
   function openDoc(id) {
-    viewList = [...cur.docs].sort((a, b) => b.stage - a.stage);
+    viewList = cur.docs.filter(held).sort((a, b) => b.stage - a.stage);
     openIdx = viewList.findIndex((d) => d.id === id);
     showDoc();
   }

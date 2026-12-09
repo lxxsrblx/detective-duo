@@ -461,3 +461,29 @@ html{scrollbar-color:#4a3b2e var(--bg)}
 .shelf .folder.empty{background:none}
 .hero .record{display:table;margin:1.1rem auto 0}
 @media (max-width:620px){.hero{padding-top:4.4rem}}
+
+/* ---------- duo mode + tiered hints ---------- */
+.duo{margin:0 0 1.6rem;padding:1rem 1.1rem;border:1px solid var(--line);border-radius:var(--r);background:var(--panel)}
+.duo h3{margin:0 0 .7rem;font-size:.85rem;letter-spacing:.12em;text-transform:uppercase;color:var(--gold)}
+.duo-opts{display:grid;gap:.6rem;grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}
+.duo-opt{display:flex;flex-direction:column;gap:.25rem;text-align:left;padding:.75rem .9rem;min-height:3.4rem;background:transparent;color:var(--ink);border:1px solid var(--line);border-radius:10px;font:inherit;cursor:pointer;transition:border-color .15s,background .15s}
+.duo-opt b{font:700 .9rem var(--mono)}.duo-opt span{font-size:.82rem;color:#b3a78f;line-height:1.4}
+.duo-opt:hover{border-color:var(--gold-d)}
+.duo-opt.on{border-color:var(--gold);background:#2a2117}.duo-opt.on b{color:var(--gold)}
+.duo .meta{margin:.8rem 0 0;font-size:.88rem}
+.rolechip{font:700 .72rem var(--mono);letter-spacing:.08em;text-decoration:none;color:#1a140e;background:var(--gold);border-radius:99px;padding:.15rem .7rem}
+.file.locked{opacity:.75;border-style:dashed;background:transparent}
+.file.locked .ico{background:#0003;color:var(--dim)}
+.file.locked .ft small{color:#b3a78f}
+.hints{display:grid;gap:.5rem;margin-top:.7rem}
+.hints:empty{display:none}
+.obj .hints .hint{margin:0}
+.obj .hints .hint b{display:block;font:700 .68rem var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--gold);margin-bottom:.2rem}
+.hint .quote{display:block;margin:.3rem 0 0;font-style:italic}.hint .quote i{display:block;font-size:.8rem;color:var(--dim);margin-top:.1rem}
+.obj .hintbtn.nudge{border-color:var(--gold);box-shadow:0 0 0 3px #e0b86233}
+@media (max-width:620px){
+  .duo{padding:.8rem .9rem}
+  .duo-opts{grid-template-columns:repeat(3,1fr);gap:.4rem}
+  .duo-opt{align-items:center;text-align:center;justify-content:center;padding:.6rem .3rem;min-height:2.9rem}
+  .duo-opt b{font-size:.78rem}.duo-opt span{display:none}
+}
