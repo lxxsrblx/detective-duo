@@ -1333,3 +1333,38 @@ button.rolechip{border:0;cursor:pointer}
 /* a centred fixed box is only offered half the screen unless it asks for its own width */
 .toast{width:max-content;max-width:92vw}
 body:has(#reader:not([hidden])) .toast{bottom:5.2rem}
+
+/* the accusation link on the briefing slip: its red text must not stay red on the dark hover fill */
+.next.slip .btn.accuse-link:hover{background:var(--redink);color:#fff!important}
+.acc-proof{display:flex;flex-direction:column;align-items:center;gap:.4rem;margin:.4rem auto 0;max-width:26rem;font:700 .72rem var(--mono);letter-spacing:.18em;text-transform:uppercase;color:#cdbf9f}
+.acc-proof select{width:100%;min-height:2.75rem;padding:0 .7rem;border:1px solid var(--line);border-radius:3px;background:#1b1511;color:#f3e6c8;font:.88rem var(--mono)}
+
+/* ---------- board on a phone: smaller pins, a taller wall, and a two-row tray ---------- */
+@media (max-width:620px){
+  .tray{display:grid;grid-auto-flow:column;grid-template-rows:auto auto;grid-auto-columns:46%}
+  .tray .trayitem{width:100%;max-width:none;min-width:0}
+  .board{height:max(600px,76vh);border-width:6px}
+  .pin{width:94px;padding:.55rem .25rem .3rem;font-size:.62rem;line-height:1.25}
+  .pin .pl{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;font-size:.62rem}
+  .pin img{height:54px;margin-bottom:.2rem}
+  .pin.sus img{height:70px}
+}
+
+/* ---------- board: a tall wall, with the file list kept in reach while you scroll it ---------- */
+.tidy{display:block;margin:.8rem 0 0 auto}
+@media (min-width:801px){
+  .board{height:max(620px,80vh)}
+  .tray{position:sticky;top:.8rem;max-height:calc(100vh - 1.6rem)}
+}
+@media (max-width:620px){
+  .boardwrap{display:block;margin-top:.6rem}
+  .tray{position:sticky;top:0;z-index:6;margin-bottom:.6rem;box-shadow:0 10px 18px #000a}
+}
+
+/* swiping the wall scrolls the page (the pins themselves still drag) */
+.board{touch-action:manipulation}
+/* the unpin button must not catch taps while it can't be seen */
+.pin .px{pointer-events:none}
+.pin:hover .px,.pin:focus-within .px,.pin.sel .px{pointer-events:auto}
+/* a pin scrolled into view must clear the file list stuck above and the tab bar below */
+.pin{scroll-margin:150px 0 90px}

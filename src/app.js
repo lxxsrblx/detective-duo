@@ -497,34 +497,66 @@
   $("#picker").addEventListener("click", (e) => { if (e.target.closest("[data-pclose]")) closePicker(); });
 
   // ---------- evidence board ----------
-  // a new pin goes to the open spot farthest from the pins already up (best of a few random tries)
-  function freeSpot(pins) {
-    const taken = Object.values(pins);
-    let best = null, bestD = -1;
-    for (let k = 0; k < 40; k++) {
-      const c = { x: 0.12 + Math.random() * 0.76, y: 0.1 + Math.random() * 0.8 };
-      const d = taken.reduce((m, q) => Math.min(m, Math.hypot(c.x - q.x, (c.y - q.y) * 1.3)), 9);
-      if (d > bestD) { bestD = d; best = c; }
-    }
-    return best;
-  }
   function board(p) {
     const { c, st, docs } = cur;
     const B = st.s.board;
     const items = [...docs.map((d) => ({ ref: "d:" + d.title, label: d.title, ico: ICON(d.kind), img: held(d) ? d.thumb : undefined })), ...c.suspects.map((s) => ({ ref: "s:" + s.name, label: s.name, ico: icon("user"), img: s.photo }))];
     const byRef = Object.fromEntries(items.map((i) => [i.ref, i]));
     p.innerHTML = `<h2 class="sect"><span class="tape">Evidence Board</span> <span class="meta"><span id="cnt"></span></span></h2>
-      <p class="meta">Pin files and suspects, then <b>tap one pin, then another</b> to run a string between them. Real connections stay and tell you what links them. The rest just go slack.<span class="kbd-help"> Keyboard: Tab to a pin, Enter to select it, arrow keys to move it (Shift for bigger steps).</span></p>
+      <p class="meta">Tap a file or suspect to pin it, and again to take it down. <b>Tap one pin, then another</b> to run a string between them. Real connections stay and tell you what links them. The rest just go slack.<span class="kbd-help"> Keyboard: Tab to a pin, Enter to select it, arrow keys to move it (Shift for bigger steps).</span></p>
+      <button class="btn small tidy" id="tidy" type="button">Tidy up</button>
       <div class="boardwrap"><aside class="tray" id="tray"><h4>Pin to board</h4>${items.map((i) => `<button class="trayitem${B.pins[i.ref] ? " on" : ""}" data-ref="${esc(i.ref)}" aria-pressed="${B.pins[i.ref] ? "true" : "false"}">${i.img ? `<img src="${esc(i.img)}" alt="" loading="lazy">` : `<span>${i.ico}</span>`}<span class="tl">${esc(i.label)}</span></button>`).join("")}</aside>
       <div class="board" id="board"><svg id="strings" aria-hidden="true"></svg></div></div>
       <div id="found"></div>`;
     const boardEl = $("#board"), svg = $("#strings");
     let sel = null;
     const W = () => boardEl.clientWidth, H = () => boardEl.clientHeight;
-    const center = (ref) => { const pos = B.pins[ref]; return pos && { x: pos.x * W(), y: pos.y * H() }; };
+    // A pin's spot: x is a share of the width, py is pixels down the wall, so the wall can grow without moving anything.
+    const elOf = (ref) => [...boardEl.querySelectorAll(".pin")].find((e) => e.dataset.pin === ref);
+    const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+    const center = (ref) => {
+      const pos = B.pins[ref], el = pos && elOf(ref); if (!el || pos.py == null) return;
+      const w = el.offsetWidth, h = el.offsetHeight;
+      return { x: clamp(pos.x * W(), w / 2 + 8, W() - w / 2 - 8), y: Math.max(h / 2 + 12, pos.py) };
+    };
     const linkOf = (x, y) => cur.links.find((l) => (l.a === x && l.b === y) || (l.a === y && l.b === x));
     const keyOf = (l) => l.a + "|" + l.b;
-
+    const grid = () => { const small = innerWidth <= 620, cell = small ? 102 : 168; return { cols: Math.max(2, Math.floor(W() / cell)), row: small ? 136 : 190 }; };
+    // the first place on the wall with no pin near it, reading left to right, top to bottom
+    function spot() {
+      const g = grid(), cw = W() / g.cols, taken = Object.values(B.pins).filter((q) => q.py != null);
+      for (let r = 0; ; r++) for (let k = 0; k < g.cols; k++) {
+        const x = (k + 0.5) / g.cols, py = (r + 0.5) * g.row;
+        if (!taken.some((q) => Math.abs(q.x - x) * W() < cw * 0.85 && Math.abs(q.py - py) < g.row * 0.85)) return { x, py };
+      }
+    }
+    // the wall is as tall as its lowest pin needs, with room below to drag into
+    function size() {
+      const need = Math.max(0, ...Object.values(B.pins).map((q) => (q.py == null ? 0 : q.py + grid().row)));
+      boardEl.style.minHeight = need ? need + "px" : "";
+    }
+    function place(ref) { const el = elOf(ref), at = center(ref); if (el && at) { el.style.left = at.x + "px"; el.style.top = at.y + "px"; } }
+    function layout() {
+      let changed = false;
+      const base = H(); // before size() has stretched it: the stylesheet's height
+      // pins saved by earlier versions had y as a share of the wall
+      for (const q of Object.values(B.pins)) if (q.py == null && q.y != null) { q.py = q.y * base; delete q.y; changed = true; }
+      for (const [ref, q] of Object.entries(B.pins)) if (q.py == null) { Object.assign(q, spot()); changed = true; }
+      Object.keys(B.pins).forEach(pinEl); size(); Object.keys(B.pins).forEach(place); strings();
+      if (changed) st.save();
+    }
+    // suspects first, then files, in neat rows
+    function tidy() {
+      const refs = items.map((i) => i.ref).filter((r) => B.pins[r]).sort((a, b) => (b[0] === "s") - (a[0] === "s"));
+      if (!refs.length) return flash("Nothing pinned yet.");
+      const cols = grid().cols;
+      for (let k = 0, top = 10; k < refs.length; k += cols) {
+        const row = refs.slice(k, k + cols), tall = Math.max(...row.map((r) => elOf(r).offsetHeight));
+        row.forEach((r, n) => (B.pins[r] = { x: (n + 0.5) / cols, py: top + elOf(r).offsetHeight / 2 + 8 }));
+        top += tall + 26;
+      }
+      st.save(); layout(); sfx("paper");
+    }
     function curve(a, b, cls) {
       const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2 + Math.min(40, Math.hypot(a.x - b.x, a.y - b.y) * 0.12);
       return `<path class="${cls}" d="M${a.x},${a.y} Q${mx},${my} ${b.x},${b.y}"/>`;
@@ -540,42 +572,55 @@
     }
     function pinEl(ref) {
       const it = byRef[ref]; if (!it) return;
-      let el = [...boardEl.querySelectorAll(".pin")].find((e) => e.dataset.pin === ref);
+      let el = elOf(ref);
       if (!el) {
-        el = document.createElement("div"); el.className = "pin " + (ref[0] === "s" ? "sus" : "doc"); el.dataset.pin = ref; el.tabIndex = 0; el.setAttribute("role", "button"); el.setAttribute("aria-pressed", "false"); el.setAttribute("aria-label", it.label + (ref[0] === "s" ? ", suspect" : ", document") + ". Enter to select for a string, arrow keys to move.");
+        el = document.createElement("div"); el.className = "pin " + (ref[0] === "s" ? "sus" : "paper"); el.dataset.pin = ref; el.tabIndex = 0; el.setAttribute("role", "button"); el.setAttribute("aria-pressed", "false"); el.setAttribute("aria-label", it.label + (ref[0] === "s" ? ", suspect" : ", document") + ". Enter to select for a string, arrow keys to move.");
         el.style.setProperty("--tilt", ((ref.length * 7) % 5) - 2 + "deg");
         el.innerHTML = `<span class="push"></span>${it.img ? `<img src="${esc(it.img)}" alt="" draggable="false">` : ""}<span class="pl">${it.img ? "" : it.ico + " "}${esc(it.label)}</span><button class="px" aria-label="Unpin" title="Unpin">×</button>`;
         boardEl.append(el); wire(el, ref);
       }
-      const pos = B.pins[ref]; el.style.left = pos.x * 100 + "%"; el.style.top = pos.y * 100 + "%";
+      const img = $("img", el); if (img && !img.complete) img.onload = () => { place(ref); if ($("#strings")) strings(); }; // its height is known only now
+      place(ref);
       return el;
     }
     function wire(el, ref) {
       let drag = null;
       el.addEventListener("pointerdown", (e) => {
         if (e.target.closest(".px")) return;
-        el.setPointerCapture(e.pointerId); drag = { sx: e.clientX, sy: e.clientY, moved: false, ox: B.pins[ref].x, oy: B.pins[ref].y };
+        el.setPointerCapture(e.pointerId); const at = center(ref); drag = { sx: e.clientX, sy: e.clientY, moved: false, ox: at.x, oy: at.y };
       });
       el.addEventListener("pointermove", (e) => {
         if (!drag) return;
         const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;
         if (!drag.moved && Math.hypot(dx, dy) < 6) return;
         drag.moved = true; el.classList.add("drag");
-        B.pins[ref] = { x: Math.min(0.93, Math.max(0.07, drag.ox + dx / W())), y: Math.min(0.94, Math.max(0.06, drag.oy + dy / H())) };
-        pinEl(ref); strings();
+        move(ref, drag.ox + dx, drag.oy + dy);
       });
       el.addEventListener("pointerup", () => { if (!drag) return; const moved = drag.moved; drag = null; el.classList.remove("drag"); if (moved) st.save(); else pressed(ref); });
+      // the browser took the touch back (a scroll, a call): keep where the pin got to, and let go
+      el.addEventListener("pointercancel", () => { if (drag?.moved) st.save(); drag = null; el.classList.remove("drag"); });
       el.addEventListener("keydown", (e) => {
         if (e.target !== el) return;
         if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pressed(ref); return; }
         const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
         if (!d) return;
         e.preventDefault();
-        const step = e.shiftKey ? 0.1 : 0.03, o = B.pins[ref];
-        B.pins[ref] = { x: Math.min(0.93, Math.max(0.07, o.x + d[0] * step)), y: Math.min(0.94, Math.max(0.06, o.y + d[1] * step)) };
-        pinEl(ref); strings(); st.save();
+        const step = e.shiftKey ? 60 : 18, at = center(ref);
+        move(ref, at.x + d[0] * step, at.y + d[1] * step); st.save(); el.scrollIntoView({ block: "nearest" });
       });
-      $(".px", el).onclick = () => { delete B.pins[ref]; if (sel === ref) sel = null; el.remove(); st.save(); strings(); trayMark(); };
+      $(".px", el).onclick = () => unpin(ref);
+    }
+    // x and y in pixels on the wall
+    function move(ref, x, y) {
+      const el = elOf(ref), hw = el.offsetWidth / 2 + 8, hh = el.offsetHeight / 2 + 12;
+      B.pins[ref] = { x: clamp(x, hw, W() - hw) / W(), py: Math.max(hh, y) };
+      if (y + hh > H()) boardEl.style.minHeight = y + hh + 60 + "px"; // pulled past the bottom: more wall
+      place(ref); strings();
+    }
+    function unpin(ref) {
+      delete B.pins[ref]; if (sel === ref) sel = null;
+      elOf(ref)?.remove();
+      st.save(); trayMark(); layout();
     }
     function trayMark() { p.querySelectorAll(".trayitem").forEach((b) => { const on = !!B.pins[b.dataset.ref]; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); }); }
     function mark() { boardEl.querySelectorAll(".pin").forEach((e) => { const on = e.dataset.pin === sel; e.classList.toggle("sel", on); e.setAttribute("aria-pressed", String(on)); }); }
@@ -601,14 +646,16 @@
       const b = e.target.closest(".trayitem"); if (!b) return;
       const ref = b.dataset.ref;
       sfx("pin");
-      if (!B.pins[ref]) { B.pins[ref] = freeSpot(B.pins); st.save(); trayMark(); }
-      const el = pinEl(ref); strings();
-      if (innerWidth <= 800) el.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      if (B.pins[ref]) return unpin(ref); // tap it again to take it back down
+      B.pins[ref] = {}; trayMark(); layout(); st.save();
+      const el = elOf(ref);
+      el.scrollIntoView({ block: "nearest", behavior: "smooth" });
       el.classList.add("ping"); setTimeout(() => el.classList.remove("ping"), 600);
     };
-    Object.keys(B.pins).forEach((r) => (byRef[r] ? pinEl(r) : delete B.pins[r]));
-    strings(); found();
-    removeEventListener("resize", board.rs); board.rs = () => { if ($("#strings")) strings(); }; addEventListener("resize", board.rs);
+    Object.keys(B.pins).forEach((r) => { if (!byRef[r]) delete B.pins[r]; });
+    $("#tidy").onclick = tidy;
+    layout(); found();
+    removeEventListener("resize", board.rs); board.rs = () => { if (boardEl.isConnected) layout(); }; addEventListener("resize", board.rs);
   }
 
   // ---------- objectives ----------
@@ -622,7 +669,7 @@
         return st.s.keys[i - 2] || i === 1 ? `<div class="obj locked rest"><span class="num">${icon("lock")}</span><p>${left === 1 ? "One more objective opens" : `${left} more objectives open, one at a time,`} once you solve this one.</p></div>` : "";
       }
       return `<div class="obj open" data-i="${i}"><span class="num">${i + 1}</span><h3>Objective ${i + 1}</h3><p>${esc(o.q)}</p>
-        ${isAccuse(i) ? `<div class="accuse-cta"><button class="btn gold acc-open" type="button">Make your accusation</button><button class="link typeit" type="button">Type a name instead</button></div>` : ""}
+        ${isAccuse(i) ? `<div class="accuse-cta"><button class="btn gold acc-open" type="button">Make your accusation</button>${o.proof ? "" : `<button class="link typeit" type="button">Type a name instead</button>`}</div>` : ""}
         <form ${isAccuse(i) ? "hidden" : ""}><input name="a" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${esc(o.placeholder)}" required><button class="btn">Submit</button></form>
         <p class="msg" aria-live="polite"></p>
         <div class="hints" aria-live="polite">${hintHtml(i)}</div>
@@ -642,7 +689,7 @@
       };
       if ($(".acc-open", box)) {
         $(".acc-open", box).onclick = () => openAccuse(i);
-        $(".typeit", box).onclick = (e) => { $("form", box).hidden = false; e.target.hidden = true; $("form input", box).focus(); };
+        if ($(".typeit", box)) $(".typeit", box).onclick = (e) => { $("form", box).hidden = false; e.target.hidden = true; $("form input", box).focus(); };
       }
       $("form", box).onsubmit = async (e) => {
         e.preventDefault();
@@ -747,37 +794,41 @@
     const { c, st } = cur;
     closeAccuse();
     const victim = c.title.replace(/^who killed\s*/i, "").replace(/\?$/, "");
+    const proof = c.objectives[i].proof;
     const el = document.createElement("div");
     el.className = "accuse"; el.id = "accuse";
     el.innerHTML = `<div class="acc-box" role="dialog" aria-modal="true" aria-labelledby="acc-h">
       <button class="acc-x" type="button" aria-label="Close">${icon("x")}</button>
       <p class="acc-kick">Objective ${i + 1} of ${c.objectives.length} · The final one</p>
       <h2 id="acc-h">Make your accusation</h2>
-      <p class="acc-q">Who killed ${esc(victim)}? Pick the suspect the evidence points to. If the case doesn't hold, you can always try again.</p>
+      <p class="acc-q">Who killed ${esc(victim)}? ${proof ? "Pick the suspect, then the file that proves it." : "Pick the suspect the evidence points to."} If the case doesn't hold, you can always try again.</p>
       <div class="acc-line">${c.suspects.map((s, k) => {
         const w = s.name.split(/\s+/), plate = `${w[w.length - 1]}${w.length > 1 ? ", " + w[0][0] + "." : ""}`.toUpperCase();
         return `<button type="button" class="acc-sus${st.s.cleared[k] ? " out" : ""}" data-k="${k}" aria-pressed="false">
           <span class="mug" aria-hidden="true">${s.photo ? `<img src="${esc(s.photo)}" alt="" loading="lazy">` : ""}<span class="placard">${esc(plate)}</span></span>
           <b>${esc(s.name)}</b><small>${esc(s.role)}${st.s.cleared[k] ? " · ruled out" : ""}</small></button>`;
       }).join("")}</div>
+      ${proof ? `<label class="acc-proof">Your proof<select><option value="">Choose a file…</option>${cur.docs.map((d) => held(d) ? `<option value="${d.id}">${esc(d.title)}</option>` : `<option disabled>${esc(d.title)} (Detective ${d.owner} holds it)</option>`).join("")}</select></label>` : ""}
       <div class="acc-bar"><p class="acc-msg" aria-live="polite">Choose a suspect.</p><button class="btn gold acc-go" type="button" disabled>Accuse</button></div></div>`;
     document.body.append(el); document.body.classList.add("noscroll");
     for (const sel of ["#app", ".audio"]) { const x = $(sel); if (x) x.inert = true; }
-    const msg = $(".acc-msg", el), go = $(".acc-go", el);
+    const msg = $(".acc-msg", el), go = $(".acc-go", el), file = $(".acc-proof select", el);
+    const ready = () => { go.disabled = pick < 0 || (!!file && !file.value); };
     let pick = -1, busyA = false;
     const choose = (k) => {
       if (busyA) return;
       pick = k;
       el.querySelectorAll(".acc-sus").forEach((b) => b.setAttribute("aria-pressed", String(+b.dataset.k === k)));
       msg.textContent = `Accuse ${c.suspects[k].name} of killing ${victim}?`; msg.className = "acc-msg";
-      go.disabled = false; sfx("click");
+      ready(); sfx("click");
     };
+    if (file) file.onchange = ready;
     el.querySelectorAll(".acc-sus").forEach((b) => (b.onclick = () => choose(+b.dataset.k)));
     $(".acc-x", el).onclick = () => { if (!busyA) closeAccuse(); };
     const onKey = (e) => { if (e.key === "Escape" && !busyA) closeAccuse(); };
     document.addEventListener("keydown", onKey); el._off = () => document.removeEventListener("keydown", onKey);
     go.onclick = async () => {
-      if (pick < 0 || busyA) return;
+      if (pick < 0 || busyA || (file && !file.value)) return;
       busyA = true; go.disabled = true; el.classList.add("deciding");
       const S = c.suspects[pick], card = el.querySelector(`.acc-sus[data-k="${pick}"]`);
       msg.className = "acc-msg"; msg.textContent = "The file goes to the district attorney…"; sfx("paper");
@@ -786,10 +837,14 @@
       for (const v of nameVariants(S.name)) { raw = await tryUnlock(c.objectives[i], v); if (raw) { used = v; break; } }
       await wait;
       el.classList.remove("deciding");
-      if (!raw) {
+      const doc = file && cur.docs.find((d) => d.id === file.value);
+      const proven = !proof || (!!doc && proof.includes(await sha(doc.title)));
+      if (!raw || !proven) {
         const tries = (st.s.tries[i] = (st.s.tries[i] || 0) + 1); st.save();
-        card.classList.add("wrong"); card.setAttribute("aria-pressed", "false"); sfx("wrong");
-        msg.className = "acc-msg bad"; msg.textContent = `The case against ${S.name} falls apart. ${tries >= 3 ? "Take a hint from the Goals page, or look again." : "Go back over the files, or try again."}`;
+        // with proof in play, don't say which half was wrong
+        if (!proof) card.classList.add("wrong");
+        card.setAttribute("aria-pressed", "false"); sfx("wrong");
+        msg.className = "acc-msg bad"; msg.textContent = `${proof ? "That case won't hold up in court." : `The case against ${S.name} falls apart.`} ${tries >= 3 ? "Take a hint from the Goals page, or look again." : "Go back over the files, or try again."}`;
         busyA = false; pick = -1; return;
       }
       card.classList.add("right"); sfx("sting"); msg.className = "acc-msg ok"; msg.textContent = `${S.name}. The evidence holds.`;
@@ -865,7 +920,7 @@
       hear(si, it);
       T.cracked[id] = true; T.log.push({ t: "c", text: it.lie.crack }); got.x++;
     }
-    const pin = (ref) => { if (!st.s.board.pins[ref]) st.s.board.pins[ref] = freeSpot(st.s.board.pins); };
+    const pin = (ref) => { if (!st.s.board.pins[ref]) st.s.board.pins[ref] = {}; };
     for (const i of d.l || []) {
       const l = cur.links[i]; if (!l) continue;
       const k = linkKey(l); if (st.s.board.links.includes(k)) continue;
@@ -1307,7 +1362,7 @@
     const pref = "d:" + d.title, pinned = !!st.s.board.pins[pref], pb = $("#docpin");
     const pinLbl = (on) => on ? `${icon("check")}<span class="l-long">On the board</span><span class="l-short">Pinned</span>` : `${icon("board")}<span class="l-long">Pin to board</span><span class="l-short">Pin</span>`;
     pb.innerHTML = pinLbl(pinned); pb.disabled = pinned;
-    pb.onclick = () => { st.s.board.pins[pref] = freeSpot(st.s.board.pins); st.save(); sfx("pin"); flash("Pinned to the board"); pb.innerHTML = pinLbl(true); pb.disabled = true; };
+    pb.onclick = () => { st.s.board.pins[pref] = {}; st.save(); sfx("pin"); flash("Pinned to the board"); pb.innerHTML = pinLbl(true); pb.disabled = true; };
     $(".rn-pager").hidden = !!shownBy; showBtn(); hidePointChip();
     $("#pos").textContent = `${openIdx + 1} of ${viewList.length}`; $("#prev").disabled = openIdx <= 0; $("#next").disabled = openIdx >= viewList.length - 1;
     if (held(d) && !st.s.read[d.id]) { st.s.read[d.id] = true; st.save(); }

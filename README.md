@@ -13,7 +13,8 @@ Cold case files for two. Static site, hosted on GitHub Pages. No game server and
 ## Adding a new case
 
 1. Copy `cases-src/pell-island-1994.mjs` to `cases-src/<new-id>.mjs` and rewrite it:
-   - `objectives`: each has a question, a hint, and the accepted `answers` (any spelling/punctuation works; matching ignores case and symbols).
+   - `objectives`: each has a question, a hint, and the accepted `answers` (any spelling/punctuation works; matching ignores case and symbols). On the final "Who killed…?" objective, `proof: ["Doc title", ...]` lists the files that convict: the player must pick the suspect and one of them.
+- Rebuilding a published case re-encrypts it, which resets players' progress in that case.
    - `docs`: no `stage` = visible from the start. `stage: N` = unlocked when objective N is solved.
    - `suspects[].talk`: interview questions `{id, q, a, stage?, needs?, lie?}`. Add `lie: {proof: ["Doc title", ...], crack: "..."}` to make the answer a lie that breaks when the player presents one of the proof documents. `stage` = unlocked after that objective (must be >= the proof docs' stage). `needs` = only offered after another lie (by id) is cracked. `intro` and `deflect` give the suspect flavour.
    - `links`: evidence-board connections `{a, b, text}`, where each side is `"d:<doc title>"` or `"s:<suspect name>"`. They unlock automatically once both ends exist.

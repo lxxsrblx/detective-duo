@@ -84,7 +84,8 @@ async function buildCase(src) {
     const raw = crypto.getRandomValues(new Uint8Array(32));
     const wraps = [];
     for (const a of o.answers) wraps.push(await seal(await deriveKey(norm(a), salt, ["encrypt"]), raw));
-    out.objectives.push({ q: o.q, placeholder: o.placeholder, hint: o.hint, salt: b64(salt), wraps });
+    for (const t of o.proof || []) if (!stageOf.has(t)) fail(`objective ${i + 1}: unknown proof doc "${t}"`);
+    out.objectives.push({ q: o.q, placeholder: o.placeholder, hint: o.hint, proof: o.proof && await Promise.all(o.proof.map(sha)), salt: b64(salt), wraps });
     const payload = { msg: o.message || "", docs: src.docs.filter((d) => d.stage === i + 1), talks: talkStaged[i + 1], links: linksStaged[i + 1], epilogue: i === n - 1 ? src.epilogue : undefined };
     const stageKey = await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt"]);
     out.stages.push(await seal(stageKey, enc.encode(JSON.stringify(payload))));
