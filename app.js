@@ -117,7 +117,7 @@
     const shownTab = tab === "talk" ? "suspects" : tab;
     const TAB_UI = [["briefing", icon("briefing"), "Briefing", ""], ["evidence", icon("evidence"), "Evidence", pip(unread)], ["suspects", icon("suspects"), "Suspects", pip(newQs)], ["board", icon("board"), "Board", ""], ["objectives", icon("goals"), "Goals", ""]];
     app.innerHTML = `
-      <header class="casehead">
+      <header class="casehead${tab === "talk" ? " compact" : ""}">
         <div class="topline"><a class="back" href="#/">← Archive</a><span class="topright"><button class="btn small" id="share">${icon("share")} Share progress</button><span class="caseno">CASE No. ${esc(c.caseNo || "")}</span></span></div>
         <h1>${esc(c.title)}</h1><p class="meta">${esc(c.tagline)}</p>
         <div class="progress"><ol class="steps">${c.objectives.map((_, i) => `<li class="${i < n ? "on" : ""}" title="Objective ${i + 1}"></li>`).join("")}</ol>
@@ -195,29 +195,31 @@
   }
 
   // ---------- interview ----------
-  let busy = false;
+  let busy = false, freshCrack = false;
   function talkView(p, si) {
     const { c, st } = cur;
     const S = c.suspects[si];
     if (!S) return (location.hash = `#/${c.id}/suspects`);
     const T = talkState(si);
+    const lies = cur.talks[si].filter((it) => it.lie), cracked = lies.filter((it) => T.cracked[it.id]).length;
     if (!T.log.length) { T.log.push({ t: "n", text: S.intro }); st.save(); }
     const bubble = (m) => {
       if (m.t === "n") return `<p class="narr">${esc(m.text)}</p>`;
       if (m.t === "q") return `<div class="msg me">${esc(m.text)}</div>`;
       if (m.t === "p") return `<div class="msg me ev">${icon("clip")} You present: <b>${esc(m.text)}</b></div>`;
-      if (m.t === "c") return `<div class="msg them crack"><span class="tag">BREAKTHROUGH</span>${esc(m.text)}</div>`;
+      if (m.t === "c") return `<div class="msg them crack${m.fresh ? " fresh" : ""}"><span class="tag">Breakthrough</span>${esc(m.text)}</div>`;
       return `<div class="msg them">${esc(m.text)}</div>`;
     };
     const qs = askable(si);
     p.innerHTML = `<a class="back" href="#/${c.id}/suspects">← All suspects</a>
-      <div class="talkhead">${S.photo ? `<img class="avatar" src="${esc(S.photo)}" alt="">` : ""}<div><h2>${esc(S.name)}</h2><p class="meta">${esc(S.role)}</p></div></div>
-      <div class="chat" id="chat">${T.log.map(bubble).join("")}</div>
+      <div class="talkhead">${S.photo ? `<img class="avatar" src="${esc(S.photo)}" alt="">` : ""}<div><h2>${esc(S.name)}</h2><p class="meta">${esc(S.role)}</p>${lies.length ? `<p class="tally ${cracked === lies.length ? "full" : ""}"><span class="pips" aria-hidden="true">${lies.map((it) => `<i class="${T.cracked[it.id] ? "on" : ""}"></i>`).join("")}</span>${cracked} of ${lies.length} lies cracked</p>` : ""}</div></div>
+      <div class="chat${freshCrack ? " shake" : ""}" id="chat" aria-live="polite">${T.log.map((m, k) => bubble(freshCrack && k === T.log.length - 1 ? { ...m, fresh: true } : m)).join("")}</div>
       <div class="ask">
         <h4>Ask about…</h4>
         <div class="qs">${qs.length ? qs.map((it) => `<button class="qbtn" data-id="${it.id}">${esc(it.q)}</button>`).join("") : '<p class="meta">Nothing new to ask yet. Solve more objectives, or present evidence.</p>'}</div>
         <button class="btn present" id="present">${icon("clip")} Present evidence</button>
       </div>`;
+    freshCrack = false;
     const chat = $("#chat"); const bottom = () => chat.lastElementChild?.scrollIntoView({ block: "nearest" });
     bottom();
     const type = async () => { chat.insertAdjacentHTML("beforeend", '<div class="msg them typing"><i></i><i></i><i></i></div>'); bottom(); const iv = setInterval(() => sfx("key", 0.8), 85); await sleep(650); clearInterval(iv); $(".typing", chat)?.remove(); sfx("pop"); };
@@ -236,7 +238,7 @@
       await type();
       const h = await sha(title), lies = cur.talks[si].filter((it) => it.lie);
       const hit = lies.find((it) => T.asked[it.id] && !T.cracked[it.id] && it.lie.proof.includes(h));
-      if (hit) { T.cracked[hit.id] = true; T.log.push({ t: "c", text: hit.lie.crack }); sfx("sting"); flash("Breakthrough! They're rattled."); }
+      if (hit) { T.cracked[hit.id] = true; freshCrack = true; T.log.push({ t: "c", text: hit.lie.crack }); sfx("sting"); flash("Breakthrough! They're rattled."); }
       else if (lies.some((it) => T.cracked[it.id] && it.lie.proof.includes(h))) T.log.push({ t: "a", text: "You've already made that point." });
       else if (lies.some((it) => !T.asked[it.id] && it.lie.proof.includes(h))) T.log.push({ t: "n", text: "They glance at it, unbothered. You haven't asked them anything yet that it contradicts. Try a few questions first." });
       else { st.s.stats.wrong++; sfx("wrong", 0.7); T.log.push({ t: "a", text: pick(S.deflect || ["That means nothing to me."]) }); }
