@@ -816,3 +816,18 @@ button.rolechip{border:0;cursor:pointer}
   .leftcol .next.slip{order:-1;position:static;transform:rotate(-.4deg)}
   .dossier>.leftcol{gap:1.8rem}
 }
+
+/* ---------- briefing on phones: objective first, compact summary ---------- */
+@media (max-width:760px){
+  .leftcol .next.slip{order:1}
+  .dossier .facts{order:2}
+  .dossier .memo{order:3}
+  .dossier{gap:1.4rem}
+  .facts{display:grid;grid-template-columns:84px 1fr;column-gap:1rem;align-items:center;padding:1rem 1rem .9rem}
+  .facts::before{left:auto;right:1.2rem;margin-left:0;width:60px}
+  .facts .victim{grid-row:1;grid-column:1;width:84px;height:104px;margin:0;border-width:5px;border-bottom-width:15px;transform:rotate(-2deg)}
+  .facts h3{grid-row:1;grid-column:2;margin:0;align-self:center}
+  .facts dl{grid-column:1/-1;margin-top:.7rem;columns:2;column-gap:1rem;font-size:.76rem}
+  .facts dt{margin-top:.45rem;break-after:avoid}
+  .facts dd{break-before:avoid;font-size:.8rem;margin-bottom:.1rem}
+}
