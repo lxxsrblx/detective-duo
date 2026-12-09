@@ -216,18 +216,25 @@
       stats = `<div class="rank"><b>Rank: ${rank}</b><span>Lies cracked ${cracked}/${lies}</span><span>Connections ${st.s.board.links.length}/${cur.links.length}</span><span>Hints used ${levels} of ${c.objectives.length * 3}</span><span>Bad bluffs ${wrong}</span></div>`;
     }
     const done = !!last;
-    const MODES = [["solo", "Solo", "You see every file."], ["A", "Detective A", "You hold half the files. Your partner holds the rest."], ["B", "Detective B", "You hold half the files. Your partner holds the rest."]];
-    const modeCard = done ? "" : `<section class="duo"><h3>How are you playing?</h3>
-      <div class="duo-opts" role="radiogroup" aria-label="How are you playing?">${MODES.map(([k, t, d]) => `<button type="button" class="duo-opt ${role() === k ? "on" : ""}" role="radio" aria-checked="${role() === k}" data-role="${k}"><b>${t}</b><span>${d}</span></button>`).join("")}</div>
-      ${role() !== "solo" ? `<p class="meta">One of you picks A, the other B. Read your files aloud, listen to your partner's, and use <b>Share progress</b> to stay in sync. You can only present evidence you hold.</p>` : ""}</section>`;
+    const who = role() === "solo" ? "Playing solo" : `Playing as Detective ${role()}`;
+    const modeLine = done ? "" : `<p class="modeline"><span>${who}</span><button type="button" class="link" id="changemode">Change</button></p>`;
     const gi = payloads.length, go = c.objectives[gi];
-    const nextCard = done ? "" : `<section class="next"><span class="kick">Next goal · Objective ${gi + 1} of ${c.objectives.length}</span><p>${esc(go.q)}</p>
+    const nextCard = done ? "" : `<section class="next slip"><span class="kick">Assignment ${gi + 1} of ${c.objectives.length}</span><p>${esc(go.q)}</p>
       <div class="next-actions"><a class="btn" href="#/${c.id}/evidence">Open the evidence box →</a><a class="btn ghost" href="#/${c.id}/objectives">Answer it</a></div></section>`;
+    const today = new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+    const firstRead = !st.s.briefed && !done;
+    if (firstRead) { st.s.briefed = true; st.save(); }
     p.innerHTML = `<div class="dossier"><aside class="facts"><span class="state ${done ? "ok" : ""}">${done ? "CLOSED" : "UNSOLVED"}</span>${c.victimPhoto ? `<img class="victim" src="${esc(c.victimPhoto)}" alt="The victim">` : ""}
         <h3>Case summary</h3><dl>${(c.facts || []).map((f) => `<dt>${esc(f.k)}</dt><dd>${esc(f.v)}</dd>`).join("")}</dl></aside>
-      <div><h2 class="sect">The Case</h2><p class="glance"><span>${c.objectives.length} objectives</span><span>${c.docs0.length} files to start</span><span>${c.suspects.length} suspects</span></p><div class="prose">${c.briefing}</div></div></div>` +
-      (last ? `<div class="closed-box"><h2>Case Closed</h2>${last.epilogue}${stats}</div>` : nextCard + modeCard);
-    p.querySelectorAll(".duo-opt").forEach((b) => (b.onclick = () => { st.s.role = b.dataset.role; st.s.modeSet = true; st.save(); sfx("pin", 0.8); route(true); }));
+      <article class="memo${firstRead ? " reveal" : ""}" aria-label="The case">
+        <span class="stampx" aria-hidden="true">${done ? "Closed" : "Reopened"}</span>
+        <h2 class="memo-h">Memorandum</h2>
+        <dl class="memo-meta"><dt>To</dt><dd>${role() === "solo" ? "Investigator on duty" : `Detective ${role()}`}</dd><dt>From</dt><dd>Cold Case Unit</dd><dt>Date</dt><dd>${today}</dd><dt>Re</dt><dd>${esc(c.title)}</dd>
+          <dt>Encl.</dt><dd>${c.docs0.length} files · ${c.suspects.length} suspects · ${c.objectives.length} questions to answer</dd></dl>
+        <div class="prose">${c.briefing}</div></article></div>` +
+      (last ? `<div class="closed-box"><h2>Case Closed</h2>${last.epilogue}${stats}</div>` : nextCard + modeLine);
+    if ($("#changemode")) $("#changemode").onclick = () => openMode(true);
+    if (firstRead) sfx("paper", 0.6);
   }
 
   let filter = "All", query = "";
