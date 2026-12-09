@@ -1,6 +1,6 @@
 # Detective Duo 🔍
 
-Cold case files for two. Static site, hosted on GitHub Pages. No server, no accounts; progress lives in your browser.
+Cold case files for two. Static site, hosted on GitHub Pages. No game server and no sign-up; progress lives in your browser. Optional live play syncs it between two players through Firebase (anonymous sign-in). Its database rules are in `database.rules.json`: paste changes into the Firebase console.
 
 ## Layout
 

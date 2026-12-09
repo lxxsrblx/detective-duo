@@ -10,17 +10,23 @@
         },
         "players": {
           "$uid": {
-            ".write": "auth != null && auth.uid === $uid && (!newData.exists() || root.child('rooms').child($code).child('c').exists())"
+            ".write": "auth != null && auth.uid === $uid && (!newData.exists() || root.child('rooms').child($code).child('seats').child('1').val() === auth.uid || root.child('rooms').child($code).child('seats').child('2').val() === auth.uid)"
           }
         },
         "p": {
           "$case": {
             "$uid": {
-              ".write": "auth != null && auth.uid === $uid && root.child('rooms').child($code).child('c').exists()",
+              ".write": "auth != null && auth.uid === $uid && (root.child('rooms').child($code).child('seats').child('1').val() === auth.uid || root.child('rooms').child($code).child('seats').child('2').val() === auth.uid)",
               "code": {
                 ".validate": "newData.isString() && newData.val().length < 20000"
               }
             }
+          }
+        },
+        "seats": {
+          "$seat": {
+            ".write": "auth != null && ($seat === '1' || $seat === '2') && root.child('rooms').child($code).child('c').exists() && (!data.exists() || data.val() === auth.uid)",
+            ".validate": "newData.val() === auth.uid"
           }
         }
       }

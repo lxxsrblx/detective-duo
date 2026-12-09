@@ -204,7 +204,7 @@
       </header>
       <nav class="tabs" aria-label="Case sections">${TAB_UI.map(([k, ic, l, pp]) => `<a href="#/${id}/${k}" class="${k === shownTab ? "on" : ""}"><span class="ti" aria-hidden="true">${ic}</span><span class="tl">${l}</span>${pp}</a>`).join("")}</nav>
       <main class="wrap rise ${tab === "board" ? "wide" : ""}" id="pane"></main>
-      <footer class="casefoot"><span>Case file stored on this device</span></footer>`;
+      <footer class="casefoot"><span>Progress is saved on this device. Live play also syncs it through Firebase.</span></footer>`;
     $("#share").onclick = () => openSync();
     $("#nbopen").onclick = toggleNotebook; syncNbBtns();
     if ($("#rolechip")) $("#rolechip").onclick = () => openMode(true);
@@ -931,14 +931,46 @@
     if (!cur && them?.c && cases.some((x) => x.id === them.c)) { closeSync(); location.hash = `#/${them.c}`; }
     else route(true);
   }
+  // A room has two seats. The database rules only let a seated player write, so a third person can't get in.
+  const FULL = "That room already has two detectives.";
+  async function takeSeat(code) {
+    const { D, db, uid } = fb;
+    const room = (await D.get(D.ref(db, `rooms/${code}`))).val() || {};
+    if (Object.keys(room.players || {}).filter((u) => u !== uid).length >= 2) throw new Error(FULL);
+    const seats = room.seats || {};
+    for (const n of ["1", "2"].sort((a, b) => (seats[b] === uid) - (seats[a] === uid))) {
+      if (seats[n] && seats[n] !== uid) continue;
+      const ref = D.ref(db, `rooms/${code}/seats/${n}`);
+      try { await D.set(ref, uid); return ref; } catch { /* just taken, or the database still has the rules without seats */ }
+    }
+    return null;
+  }
+  // take a seat and show up in the room; again after every reconnect, since the server clears both when we drop
+  async function sit(room) {
+    const { D, uid } = fb;
+    const seat = await takeSeat(room.code);
+    const me = D.ref(fb.db, `rooms/${room.code}/players/${uid}`);
+    try { await D.set(me, { role: room.role, c: cur ? cur.c.id : "", at: D.serverTimestamp() }); }
+    catch (e) { throw /permission/i.test(e.code || e.message) ? new Error(FULL) : e; }
+    D.onDisconnect(me).remove();
+    if (seat) D.onDisconnect(seat).remove();
+    room.seat = seat;
+  }
   async function liveEnter(code, myRole) {
     const { D, uid } = fb;
+    const next = { code, role: myRole, others: {}, seen: {}, pending: {}, sent: {}, offs: [], first: true };
     liveOff(false);
-    live = { code, role: myRole, others: {}, seen: {}, pending: {}, sent: {}, offs: [], first: true };
+    await sit(next); // throws if the room is full
+    live = next;
     liveSave();
-    const me = roomRef(`/players/${uid}`);
-    await D.set(me, { role: myRole, c: cur ? cur.c.id : "", at: D.serverTimestamp() });
-    D.onDisconnect(me).remove();
+    let dropped = false;
+    live.offs.push(D.onValue(D.ref(fb.db, ".info/connected"), (snap) => {
+      if (!snap.val()) { dropped = true; return; }
+      if (!dropped || live !== next) return;
+      dropped = false;
+      sit(next).then(() => { if (live === next) { next.sent = {}; livePush(); } })
+        .catch((e) => { if (e.message === FULL && live === next) { liveOff(true); flash(FULL); } else console.warn("live rejoin:", e); });
+    }));
     live.offs.push(D.onValue(roomRef("/players"), (snap) => {
       if (!live) return;
       const before = partner(), all = snap.val() || {};
@@ -979,7 +1011,9 @@
         const me = roomRef(`/players/${fb.uid}`), room = roomRef(), alone = !partner();
         // last one out: drop your own entry first, then the room (the rules only let an empty room be deleted)
         fb.D.onDisconnect(me).cancel();
-        fb.D.remove(me).then(() => forget && alone && fb.D.remove(room)).catch(() => {});
+        const seat = live.seat;
+        if (seat) fb.D.onDisconnect(seat).cancel();
+        fb.D.remove(me).then(() => (forget && alone ? fb.D.remove(room) : seat && fb.D.remove(seat))).catch(() => {});
       }
     }
     live = null; clearTimeout(liveTimer); showCard = null; renderShowCard(); showBtn();
