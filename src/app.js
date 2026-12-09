@@ -204,7 +204,7 @@
       </header>
       <nav class="tabs" aria-label="Case sections">${TAB_UI.map(([k, ic, l, pp]) => `<a href="#/${id}/${k}" class="${k === shownTab ? "on" : ""}"><span class="ti" aria-hidden="true">${ic}</span><span class="tl">${l}</span>${pp}</a>`).join("")}</nav>
       <main class="wrap rise ${tab === "board" ? "wide" : ""}" id="pane"></main>
-      <footer class="casefoot"><span>Progress is saved on this device. Live play also syncs it through Firebase.</span></footer>`;
+      <footer class="casefoot"><span>Progress is saved on this device. Live play also syncs it with your partner.</span></footer>`;
     $("#share").onclick = () => openSync();
     $("#nbopen").onclick = toggleNotebook; syncNbBtns();
     if ($("#rolechip")) $("#rolechip").onclick = () => openMode(true);
@@ -424,13 +424,14 @@
     bottom();
     const type = async () => { chat.insertAdjacentHTML("beforeend", `<div class="msg them typing">${spk(SUR)}<span class="cursor"></span></div>`); bottom(); const iv = setInterval(() => sfx("key", 0.8), 85); await sleep(650); clearInterval(iv); $(".typing", chat)?.remove(); sfx("pop"); };
     const lock = (v) => { busy = v; p.querySelectorAll("button").forEach((b) => (b.disabled = v)); };
+    const again = () => { if (location.hash.endsWith(`/talk/${si}`)) talkView($("#pane"), si); };
 
     p.querySelector(".qs").onclick = async (e) => {
       const b = e.target.closest(".qbtn"); if (!b || busy) return;
       const it = cur.talks[si].find((x) => x.id === b.dataset.id);
       lock(true); T.asked[it.id] = true;
       T.log.push({ t: "q", text: it.q }); chat.insertAdjacentHTML("beforeend", bubble({ t: "q", text: it.q })); bottom();
-      await type(); T.log.push({ t: "a", text: it.a }); st.save(); busy = false; talkView(p, si);
+      await type(); T.log.push({ t: "a", text: it.a }); st.save(); busy = false; again();
     };
     $("#present").onclick = () => { if (!busy) openPicker(async (title) => {
       lock(true); sfx("paper");
@@ -442,7 +443,7 @@
       else if (lies.some((it) => T.cracked[it.id] && it.lie.proof.includes(h))) T.log.push({ t: "a", text: "You've already made that point." });
       else if (lies.some((it) => !T.asked[it.id] && it.lie.proof.includes(h))) T.log.push({ t: "n", text: "They glance at it, unbothered. You haven't asked them anything yet that it contradicts. Try a few questions first." });
       else { sfx("wrong", 0.7); T.log.push({ t: "a", text: pick(S.deflect || ["That means nothing to me."]) }); }
-      st.save(); busy = false; talkView(p, si);
+      st.save(); busy = false; again();
     }); };
   }
 
@@ -802,11 +803,12 @@
   function makeCode() {
     const { c, st } = cur;
     const o = c.objectives.map((_, i) => (st.s.keys[i] ? (st.s.answers[i] ? "a:" + st.s.answers[i] : "k:" + st.s.keys[i]) : null));
-    const x = []; Object.entries(st.s.talk).forEach(([si, T]) => Object.keys(T.cracked).forEach((id) => x.push(si + ":" + id)));
+    const x = [], q = [];
+    Object.entries(st.s.talk).forEach(([si, T]) => { Object.keys(T.asked).forEach((id) => q.push(si + ":" + id)); Object.keys(T.cracked).forEach((id) => x.push(si + ":" + id)); });
     const l = st.s.board.links.map((k) => cur.links.findIndex((q) => linkKey(q) === k)).filter((i) => i >= 0);
     const r = Object.keys(st.s.cleared).filter((i) => st.s.cleared[i]);
     const t = Object.fromEntries(Object.entries(st.s.typed || {}).filter(([i]) => st.s.keys[i]));
-    return "DD1." + toB64u(JSON.stringify({ v: 1, c: c.id, o, x, l, r, t }));
+    return "DD1." + toB64u(JSON.stringify({ v: 1, c: c.id, o, q, x, l, r, t }));
   }
   function parseCode(raw) {
     let t = (raw || "").trim();
@@ -817,7 +819,7 @@
     return d;
   }
   async function mergeCode(raw) {
-    const d = parseCode(raw), { c, st } = cur, got = { o: 0, x: 0, l: 0 };
+    const d = parseCode(raw), { c, st } = cur, got = { o: 0, q: 0, x: 0, l: 0 };
     for (let i = 0; i < c.objectives.length; i++) {
       const v = d.o[i]; if (!v) break;
       if (st.s.keys[i]) continue;
@@ -830,10 +832,20 @@
       st.s.keys[i] = key; if (d.t?.[i]) st.s.typed[i] = String(d.t[i]).slice(0, 40);
       cur.payloads[i] = await readStage(c, i, key); rebuild(); got.o++;
     }
+    // put a question and its answer into this phone's transcript; false if it was already there
+    const hear = (si, it) => {
+      const T = talkState(+si);
+      if (T.asked[it.id]) return false;
+      if (!T.log.length) T.log.push({ t: "n", text: c.suspects[si].intro });
+      T.asked[it.id] = true; T.log.push({ t: "q", text: it.q }, { t: "a", text: it.a });
+      return true;
+    };
+    const itemOf = (e) => { const [si, id] = e.split(":"); return [si, id, cur.talks[si]?.find((q) => q.id === id)]; };
+    for (const e of d.q || []) { const [si, , it] = itemOf(e); if (it && hear(si, it)) got.q++; }
     for (const e of d.x || []) {
-      const [si, id] = e.split(":"), it = cur.talks[si]?.find((q) => q.id === id), T = it && talkState(+si);
+      const [si, id, it] = itemOf(e), T = it && talkState(+si);
       if (!it?.lie || T.cracked[id]) continue;
-      if (!T.asked[id]) { T.asked[id] = true; T.log.push({ t: "q", text: it.q }, { t: "a", text: it.a }); }
+      hear(si, it);
       T.cracked[id] = true; T.log.push({ t: "c", text: it.lie.crack }); got.x++;
     }
     const pin = (ref) => { if (!st.s.board.pins[ref]) st.s.board.pins[ref] = freeSpot(st.s.board.pins); };
@@ -862,7 +874,7 @@
       const m = $("#sync-msg"); m.className = "msg"; m.textContent = "Merging…";
       try {
         const got = await mergeCode($("#sync-in").value);
-        const parts = [got.o && `${got.o} objective${got.o > 1 ? "s" : ""}`, got.x && `${got.x} cracked lie${got.x > 1 ? "s" : ""}`, got.l && `${got.l} connection${got.l > 1 ? "s" : ""}`].filter(Boolean);
+        const parts = [got.o && `${got.o} objective${got.o > 1 ? "s" : ""}`, got.q && `${got.q} interview answer${got.q > 1 ? "s" : ""}`, got.x && `${got.x} cracked lie${got.x > 1 ? "s" : ""}`, got.l && `${got.l} connection${got.l > 1 ? "s" : ""}`].filter(Boolean);
         closeSync(); sfx("ding"); flash(parts.length ? "Caught up: " + parts.join(", ") + "." : "You're already up to date.");
         location.hash = `#/${cur.c.id}/briefing`; route();
       } catch (e) { m.className = "msg bad"; m.textContent = e.message; }
@@ -1070,9 +1082,10 @@
       const clr0 = JSON.stringify(cur.st.s.cleared);
       try { got = await mergeCode(v.code); } catch (e) { console.warn("live merge:", e); return; }
       const typing = document.activeElement && document.activeElement.matches("#app input, #app textarea");
-      if (!got.o && !got.x && !got.l && clr0 !== JSON.stringify(cur.st.s.cleared) && !typing) redrawKeepingInput();
+      if (!got.o && !got.q && !got.x && !got.l && clr0 !== JSON.stringify(cur.st.s.cleared) && !typing) redrawKeepingInput();
       const who = v.who === "A" || v.who === "B" ? `Detective ${v.who}` : "Your partner", news = [];
       if (got.o) news.push(got.o === 1 ? "solved an objective" : `solved ${got.o} objectives`);
+      if (got.q && !got.x) news.push("questioned a suspect");
       if (got.x) news.push(got.x === 1 ? "cracked a lie" : `cracked ${got.x} lies`);
       if (got.l) news.push("linked clues on the board");
       if (news.length) { sfx(got.o ? "ding" : "pin"); flash(`${who} ${news.join(" and ")}`); redrawKeepingInput(); }
