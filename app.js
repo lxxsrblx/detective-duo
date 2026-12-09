@@ -42,7 +42,7 @@
     const K = "dd:" + c.id;
     const base = { keys: [], answers: {}, read: {}, cleared: {}, hinted: {}, hintsUsed: {}, tries: {}, typed: {}, inked: 0, role: "solo", talk: {}, board: { pins: {}, links: [] }, stats: { wrong: 0 } };
     const s = Object.assign(base, JSON.parse(localStorage.getItem(K) || "{}"));
-    return { s, save: () => localStorage.setItem(K, JSON.stringify(s)), K };
+    return { s, save: () => { localStorage.setItem(K, JSON.stringify(s)); liveDirty(c.id); }, K };
   };
   const solvedCount = (c) => { const { s } = store(c); let n = 0; while (s.keys[n]) n++; return n; };
 
@@ -155,8 +155,8 @@
     document.title = c.title + " · Detective Duo";
     const { st } = cur;
     const n = solvedCount(c), t = c.objectives.length, closed = n === t;
-    const syncCode = tab === "sync" ? sub : null;
-    if (syncCode) tab = "briefing";
+    const syncCode = tab === "sync" ? sub : null, liveCode = tab === "live" ? sub : null;
+    if (syncCode || liveCode) tab = "briefing";
     tab = TABS.includes(tab) ? tab : "briefing";
     const unread = cur.docs.filter((d) => held(d) && !st.s.read[d.id]).length;
     const newQs = c.suspects.reduce((a, _, i) => a + askable(i).length, 0);
@@ -165,7 +165,7 @@
     const TAB_UI = [["briefing", icon("briefing"), "Briefing", ""], ["evidence", icon("evidence"), "Evidence", pip(unread)], ["suspects", icon("suspects"), "Suspects", pip(newQs)], ["board", icon("board"), "Board", ""], ["objectives", icon("goals"), "Goals", ""]];
     app.innerHTML = `
       <header class="casehead${tab === "talk" ? " compact" : ""}">
-        <div class="topline"><a class="back" href="#/">← Archive</a><span class="topright"><button class="btn small nbbtn" id="nbopen" aria-label="Notebook" aria-pressed="false">${icon("notebook")}<span class="lbl"> Notebook</span></button><button class="btn small" id="share" aria-label="Share progress">${icon("share")}<span class="lbl"> Share progress</span></button><span class="caseno">CASE No. ${esc(c.caseNo || "")}</span></span></div>
+        <div class="topline"><a class="back" href="#/">← Archive</a><span class="topright"><button class="btn small nbbtn" id="nbopen" aria-label="Notebook" aria-pressed="false">${icon("notebook")}<span class="lbl"> Notebook</span></button><button class="btn small" id="share" aria-label="Play together">${icon("share")}<span class="lbl"> Play together</span></button><span class="caseno">CASE No. ${esc(c.caseNo || "")}</span></span></div>
         <h1>${esc(c.title)}</h1><p class="meta">${esc(c.tagline)}</p>
         <div class="progress"><ol class="steps">${c.objectives.map((_, i) => `<li class="${i < n ? "on" : ""}" title="Objective ${i + 1}"></li>`).join("")}</ol>
           <span class="meta">${closed ? "CASE CLOSED" : `${n} of ${t}<span class="l-long"> objectives</span> solved`}</span>${closed ? "" : `<button type="button" class="rolechip ${role() === "solo" ? "solo" : ""}" id="rolechip" aria-label="Playing ${role() === "solo" ? "solo" : `as Detective ${role()}`}. Change how you're playing">${role() === "solo" ? `<span class="l-long">Playing solo</span><span class="l-short">Solo</span>` : `<span class="l-long">Playing as Detective ${role()}</span><span class="l-short">Detective ${role()}</span>`}<span class="caret" aria-hidden="true">▾</span></button>`}</div>
@@ -180,7 +180,9 @@
     const pane = $("#pane");
     ({ briefing, evidence, suspects, board, objectives }[tab] || ((p) => talkView(p, +sub)))(pane);
     if (!keepScroll) scrollTo(0, 0);
-    if (syncCode) openSync(syncCode);
+    liveChip(); liveDrain(); liveResume();
+    if (liveCode) { history.replaceState(null, "", `#/${id}/briefing`); openSync(); liveJoinUI(liveCode); }
+    else if (syncCode) openSync(syncCode);
     else if (!closed && !st.s.modeSet && !n && !st.s.keys.length && !Object.keys(st.s.read).length) openMode(false);
   }
 
@@ -639,12 +641,172 @@
       } catch (e) { m.className = "msg bad"; m.textContent = e.message; }
     };
     $("#sync").hidden = false; document.body.classList.add("noscroll"); modalOpen($("#sync"));
+    liveBox();
   }
   function closeSync() {
     $("#sync").hidden = true; document.body.classList.remove("noscroll"); modalClose();
     if (location.hash.includes("/sync/") && cur) history.replaceState(null, "", `#/${cur.c.id}/briefing`);
   }
   $("#sync").addEventListener("click", (e) => { if (e.target.closest("[data-sclose]")) closeSync(); });
+
+  // ---------- live play: a shared room on Firebase ----------
+  // Each player writes their own progress code to the room; each merges the other's.
+  // Merging only ever adds, so the two always end up with the same case state.
+  const FB = {
+    apiKey: "AIzaSyCVETGplZ7Atd04G859ag8YAz-YoUSR3vc",
+    authDomain: "detective-duo-b4485.firebaseapp.com",
+    databaseURL: "https://detective-duo-b4485-default-rtdb.asia-southeast1.firebasedatabase.app",
+    projectId: "detective-duo-b4485",
+    appId: "1:1073000581799:web:80257ea5500a638bb3e982",
+  };
+  const FBV = "12.6.0", ROOM_ABC = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  let fb = null, fbLoading = null, live = null, liveTimer = 0, liveQueue = Promise.resolve();
+  function fbInit() {
+    if (fb) return Promise.resolve(fb);
+    if (!FB.databaseURL) return Promise.reject(new Error("Live play isn't switched on yet."));
+    return (fbLoading ||= (async () => {
+      const base = `https://www.gstatic.com/firebasejs/${FBV}/`;
+      const [{ initializeApp }, A, D] = await Promise.all(["firebase-app.js", "firebase-auth.js", "firebase-database.js"].map((f) => import(base + f)));
+      const app = initializeApp(FB), cred = await A.signInAnonymously(A.getAuth(app));
+      fb = { db: D.getDatabase(app), uid: cred.user.uid, D };
+      return fb;
+    })().catch((e) => { fbLoading = null; console.warn("live:", e); throw new Error("Couldn't reach the live server. Check your connection and try again."); }));
+  }
+  const roomRef = (path) => fb.D.ref(fb.db, `rooms/${live ? live.code : ""}${path || ""}`);
+  const partner = () => live && Object.values(live.others)[0];
+  async function liveStart() {
+    const { D, db } = await fbInit();
+    let code = "";
+    for (let k = 0; k < 6; k++) {
+      code = Array.from(crypto.getRandomValues(new Uint8Array(4)), (b) => ROOM_ABC[b % ROOM_ABC.length]).join("");
+      if (!(await D.get(D.ref(db, `rooms/${code}/c`))).exists()) break;
+    }
+    if (role() === "solo") { cur.st.s.role = "A"; }
+    cur.st.s.modeSet = true; cur.st.save();
+    await D.set(D.ref(db, `rooms/${code}/c`), cur.c.id);
+    await liveEnter(code); route(true);
+  }
+  async function liveJoin(raw) {
+    const code = String(raw || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+    if (code.length < 4) throw new Error("Room codes are 4 letters or numbers.");
+    const { D, db, uid } = await fbInit();
+    const snap = await D.get(D.ref(db, `rooms/${code}`));
+    if (!snap.exists()) throw new Error("No room with that code. Check it with your partner.");
+    const r = snap.val();
+    if (r.c !== cur.c.id) { const other = cases.find((x) => x.id === r.c); throw new Error(`That room is playing ${other ? `"${other.title}"` : "a different case"}. Open that case first.`); }
+    const theirs = Object.entries(r.players || {}).filter(([u]) => u !== uid).map(([, p]) => p.role)[0];
+    if (theirs === "A" || theirs === "B") cur.st.s.role = theirs === "A" ? "B" : "A";
+    else if (role() === "solo") cur.st.s.role = "B";
+    cur.st.s.modeSet = true; cur.st.save();
+    await liveEnter(code); route(true);
+  }
+  async function liveEnter(code) {
+    const { D, uid } = fb;
+    liveOff(false);
+    live = { code, caseId: cur.c.id, others: {}, seen: {}, pending: {}, sent: "", offs: [] };
+    localStorage.setItem("dd:live", JSON.stringify({ code, c: cur.c.id }));
+    const me = roomRef(`/players/${uid}`);
+    await D.set(me, { role: role(), at: D.serverTimestamp() });
+    D.onDisconnect(me).remove();
+    live.offs.push(D.onValue(roomRef("/players"), (snap) => {
+      if (!live) return;
+      const before = partner(), all = snap.val() || {};
+      live.others = Object.fromEntries(Object.entries(all).filter(([u]) => u !== uid));
+      const now = partner();
+      if (now && !before) { sfx("ding"); flash(`Detective ${now.role} joined the room`); }
+      else if (!now && before) flash("Your partner left the room");
+      liveChip(); liveBox();
+    }));
+    live.offs.push(D.onValue(roomRef("/p"), (snap) => {
+      if (!live) return;
+      for (const [u, v] of Object.entries(snap.val() || {})) {
+        if (u === uid || !v || !v.code || live.seen[u] === v.code) continue;
+        live.seen[u] = v.code; live.pending[u] = v;
+      }
+      liveDrain();
+    }));
+    livePush(); liveChip(); liveBox();
+  }
+  function liveOff(forget) {
+    if (live) {
+      live.offs.forEach((f) => f());
+      if (fb) {
+        const me = roomRef(`/players/${fb.uid}`), room = roomRef(), alone = !partner();
+        fb.D.onDisconnect(me).cancel(); fb.D.remove(forget && alone ? room : me).catch(() => {});
+      }
+    }
+    live = null; clearTimeout(liveTimer);
+    if (forget) localStorage.removeItem("dd:live");
+    liveChip(); liveBox();
+  }
+  function liveDirty(caseId) {
+    if (!live || live.caseId !== caseId || !cur || cur.c.id !== caseId) return;
+    clearTimeout(liveTimer); liveTimer = setTimeout(livePush, 350);
+  }
+  function livePush() {
+    if (!live || !fb || !cur || cur.c.id !== live.caseId) return;
+    const code = makeCode(), { D, uid } = fb;
+    D.update(roomRef(`/players/${uid}`), { role: role() }).catch(() => {});
+    if (code === live.sent) return;
+    live.sent = code;
+    D.set(roomRef(`/p/${uid}`), { code, who: role(), at: D.serverTimestamp() }).catch((e) => console.warn("live push:", e));
+  }
+  function liveDrain() {
+    if (!live || !cur || cur.c.id !== live.caseId) return;
+    const items = Object.values(live.pending); live.pending = {};
+    for (const v of items) liveQueue = liveQueue.then(async () => {
+      if (!live || cur.c.id !== live.caseId) return;
+      let got;
+      const clr0 = JSON.stringify(cur.st.s.cleared);
+      try { got = await mergeCode(v.code); } catch (e) { console.warn("live merge:", e); return; }
+      const typing = document.activeElement && document.activeElement.matches("#app input, #app textarea");
+      if (!got.o && !got.x && !got.l && clr0 !== JSON.stringify(cur.st.s.cleared) && !typing) route(true);
+      const who = v.who === "A" || v.who === "B" ? `Detective ${v.who}` : "Your partner", news = [];
+      if (got.o) news.push(got.o === 1 ? "solved an objective" : `solved ${got.o} objectives`);
+      if (got.x) news.push(got.x === 1 ? "cracked a lie" : `cracked ${got.x} lies`);
+      if (got.l) news.push("linked clues on the board");
+      if (news.length) { sfx(got.o ? "ding" : "pin"); flash(`${who} ${news.join(" and ")}`); route(true); }
+    });
+  }
+  function liveChip() {
+    const prog = $(".casehead .progress");
+    $("#livechip")?.remove();
+    if (!prog || !live || !cur || live.caseId !== cur.c.id) return;
+    const p = partner();
+    prog.insertAdjacentHTML("beforeend", `<button type="button" class="livechip ${p ? "on" : ""}" id="livechip" aria-label="Live room ${live.code}. ${p ? "Partner connected" : "Waiting for partner"}"><i aria-hidden="true"></i>Live<span class="l-long"> · ${live.code}</span></button>`);
+    $("#livechip").onclick = () => openSync();
+  }
+  function liveBox() {
+    const box = $("#live-box"); if (!box || $("#sync").hidden) return;
+    if (live && cur && live.caseId === cur.c.id) {
+      const p = partner(), clash = p && p.role === role();
+      box.innerHTML = `<div class="live-on"><p class="live-h"><i class="dot ${p ? "on" : ""}" aria-hidden="true"></i>Live room <b class="roomcode">${live.code}</b></p>
+        <p class="meta">${p ? `Detective ${esc(p.role || "?")} is connected. New files, cracked lies and board links show up for both of you as soon as either of you finds them.` : "Waiting for your partner. They open this case, tap <b>Play together</b> and enter the code, or just open your invite link."}</p>
+        ${clash ? `<p class="msg err">You're both Detective ${role()}. One of you should switch from the header.</p>` : ""}
+        <div class="row"><button class="btn small gold" id="live-copy">Copy invite link</button><button class="btn small" id="live-leave">Leave room</button></div></div>`;
+      $("#live-copy").onclick = () => copyText(location.origin + location.pathname + `#/${cur.c.id}/live/${live.code}`, "Invite link copied. Send it to your partner.");
+      $("#live-leave").onclick = () => { liveOff(true); flash("You left the live room"); };
+    } else {
+      box.innerHTML = `<p class="meta">Play live on two devices: new files, cracked lies and board links appear for both of you the moment either of you finds them.</p>
+        <div class="live-acts"><button class="btn small gold" id="live-start">Start a live room</button>
+        <form class="live-join" id="live-join"><input id="live-code" maxlength="6" placeholder="ROOM CODE" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Room code"><button class="btn small" type="submit">Join</button></form></div>
+        <p class="msg" id="live-msg" aria-live="polite"></p>`;
+      const msg = (t, err) => { const m = $("#live-msg"); if (m) { m.textContent = t; m.className = "msg" + (err ? " err" : ""); } };
+      $("#live-start").onclick = async () => { msg("Opening a room…"); try { await liveStart(); } catch (e) { msg(e.message, true); } };
+      $("#live-join").onsubmit = (e) => { e.preventDefault(); liveJoinUI($("#live-code").value); };
+    }
+  }
+  async function liveJoinUI(code) {
+    liveBox();
+    const m = $("#live-msg"); if (m) { m.textContent = "Joining…"; m.className = "msg"; }
+    try { await liveJoin(code); sfx("ding"); }
+    catch (e) { const m2 = $("#live-msg"); if (m2) { m2.textContent = e.message; m2.className = "msg err"; } else flash(e.message); }
+  }
+  async function liveResume() {
+    let saved = null; try { saved = JSON.parse(localStorage.getItem("dd:live") || "null"); } catch { /* ignore */ }
+    if (!saved || live || !cur || cur.c.id !== saved.c || !FB.databaseURL) return;
+    try { await fbInit(); if (!live && cur.c.id === saved.c) await liveEnter(saved.code); } catch (e) { console.warn("live resume:", e); }
+  }
 
   // ---------- document reader ----------
   let openIdx = -1, viewList = [], hitQ = "";

@@ -1009,3 +1009,26 @@ button.rolechip{border:0;cursor:pointer}
   .chat.transcript .msg.crack{padding-left:.3rem;text-indent:0}
 }
 .chat.transcript .msg.ev .exh{justify-self:start;align-self:start}
+
+/* ---------- live play ---------- */
+.live-box{margin:0 0 1rem;padding:0 0 1rem;border-bottom:1px dashed var(--line)}
+.live-box .meta{margin:0 0 .8rem}
+.live-acts{display:flex;flex-wrap:wrap;align-items:center;gap:.6rem}
+.live-join{display:flex;gap:.4rem;flex:1;min-width:13rem;margin:0}
+.live-join input{flex:1;min-width:0;width:auto;padding:.5rem .7rem;background:var(--bg);border:1px solid #54443a;border-radius:3px;color:var(--ink);font:700 .95rem var(--mono);letter-spacing:.3em;text-transform:uppercase}
+.live-join input::placeholder{letter-spacing:.12em;font-weight:400;font-size:.8rem}
+.live-join .btn{flex:none;width:auto}
+.live-box .msg{margin:.6rem 0 0;min-height:0}
+.live-box .msg.err,.live-on .msg.err{color:#e0705f}
+.live-h{display:flex;align-items:center;gap:.5rem;margin:0 0 .5rem;font:700 .8rem var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--ink)}
+.roomcode{font:700 1.3rem var(--mono);letter-spacing:.3em;color:var(--gold);background:#0006;border:1px solid var(--gold-d);padding:.1rem .3rem .1rem .55rem;border-radius:3px}
+.dot,.livechip i{display:inline-block;width:.55rem;height:.55rem;border-radius:50%;background:#8a7b62;flex:none}
+.dot.on,.livechip.on i{background:#5fbf6a;box-shadow:0 0 0 3px #5fbf6a33;animation:livepulse 2s ease-in-out infinite}
+@keyframes livepulse{50%{box-shadow:0 0 0 5px #5fbf6a11}}
+.live-on .row{display:flex;gap:.5rem;flex-wrap:wrap}
+.sync-h-first{margin-top:.2rem}
+.livechip{display:inline-flex;align-items:center;gap:.4rem;margin:0;padding:.15rem .5rem;border:1px solid #5fbf6a55;border-radius:3px;background:#5fbf6a14;color:#a7dcae;font:700 .72rem var(--mono);letter-spacing:.06em;text-transform:uppercase;cursor:pointer;white-space:nowrap;flex:none}
+.livechip:not(.on){border-color:var(--line);background:none;color:var(--dim)}
+.livechip:hover{border-color:#5fbf6a}
+@media (prefers-reduced-motion:reduce){.dot.on,.livechip.on i{animation:none}}
+@media (max-width:620px){.livechip{padding:.3rem;gap:0;font-size:0;letter-spacing:0}.livechip i{width:.6rem;height:.6rem}}
