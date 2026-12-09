@@ -1,7 +1,9 @@
 // Build tool: cases-src/*.mjs (readable, has the answers)  ->  cases/*.js (encrypted)
 //
 //   node tools/build.mjs <id>   builds one case, leaving the others as they are
-//   node tools/build.mjs        builds all (a rebuilt case resets players' progress on it)
+//   node tools/build.mjs        builds all
+// A rebuild keeps the published stage keys, so players keep their progress (don't add or reorder documents
+// within a stage of a published case: progress refers to them by position).
 //
 // Each objective's accepted answers are used to derive keys (PBKDF2) that wrap a
 // random stage key; the stage key encrypts the documents that objective unlocks.
@@ -29,7 +31,17 @@ async function seal(key, data) {
 
 const sha = async (t) => Buffer.from(new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(norm(t))))).toString("hex");
 
-export async function buildCase(src) {
+// `old` is the published case: its stage keys are kept, so players' progress survives a rebuild
+async function keptKey(old, answers) {
+  for (const a of old ? answers : []) {
+    const key = await deriveKey(norm(a), Buffer.from(old.salt, "base64"), ["decrypt"]);
+    for (const w of old.wraps) {
+      try { return new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: Buffer.from(w.iv, "base64") }, key, Buffer.from(w.ct, "base64"))); } catch { /* another answer's wrap */ }
+    }
+  }
+}
+
+export async function buildCase(src, old) {
   const n = src.objectives.length;
   const fail = (m) => { throw new Error(`${src.id}: ${m}`); };
   // ---- validate docs
@@ -81,8 +93,10 @@ export async function buildCase(src) {
   for (let i = 0; i < n; i++) {
     const o = src.objectives[i];
     if (!o.answers?.length) fail(`objective ${i + 1} has no answers`);
-    const salt = crypto.getRandomValues(new Uint8Array(16));
-    const raw = crypto.getRandomValues(new Uint8Array(32));
+    const kept = await keptKey(old?.objectives[i], o.answers);
+    const salt = kept ? new Uint8Array(Buffer.from(old.objectives[i].salt, "base64")) : crypto.getRandomValues(new Uint8Array(16));
+    const raw = kept || crypto.getRandomValues(new Uint8Array(32));
+    if (old?.objectives[i] && !kept) console.warn(`  objective ${i + 1}: no answer matches the published one, so progress past it resets`);
     const wraps = [];
     for (const a of o.answers) wraps.push(await seal(await deriveKey(norm(a), salt, ["encrypt"]), raw));
     for (const t of o.proof || []) if (!stageOf.has(t)) fail(`objective ${i + 1}: unknown proof doc "${t}"`);
@@ -105,7 +119,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const built = [];
   for (const f of files) {
     const src = (await import(pathToFileURL(path.join(srcDir, f)).href)).default;
-    const out = await buildCase(src);
+    const published = await readFile(path.join(root, "cases", `${src.id}.js`), "utf8").catch(() => "");
+    const out = await buildCase(src, published && JSON.parse(published.slice(published.indexOf(".push(") + 6, published.lastIndexOf(");"))));
     await writeFile(path.join(root, "cases", `${src.id}.js`), `(window.CASES=window.CASES||[]).push(${JSON.stringify(out)});\n`);
     built.push({ id: src.id, order: src.order ?? 99 });
     console.log(`built ${src.id}: ${src.objectives.length} objectives, ${src.docs.length} docs`);
