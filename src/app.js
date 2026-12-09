@@ -184,6 +184,7 @@
     if (!cur || cur.c.id !== id) await load(c);
     document.title = c.title + " · Detective Duo";
     const { st } = cur;
+    if (!st.s.keys.length && !Object.keys(st.s.read).length && !st.s.ev?.start) { record("start"); st.save(); }
     liveCase();
     const n = solvedCount(c), t = c.objectives.length, closed = n === t;
     const syncCode = tab === "sync" ? sub : null, liveCode = tab === "live" ? sub : null;
@@ -263,7 +264,7 @@
     const note = gi === T - 1 ? "One left. Finish it." : `${gi} of ${T} down.${gi === 1 ? " Keep pulling the thread." : gi * 2 >= T ? " Past halfway." : ""}`;
     const margin = gi && !done ? `<p class="pen margin${fresh ? " fresh" : ""}">${note}</p>` : "";
     if (fresh) { st.s.inked = gi; st.save(); }
-    const today = new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+    const today = new Date(new Date().setFullYear(2024)).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
     const welcome = cur.back && !done ? welcomeCard(gi) : "";
     const firstRead = !st.s.briefed && !done;
     if (firstRead) { st.s.briefed = true; st.save(); }
@@ -281,6 +282,36 @@
   }
 
   // ---------- the "we solved it" card: what happened, with nothing that gives the case away ----------
+  // ---------- how we did: when each thing happened, and which detective did it ----------
+  // st.s.ev = { "start" | "o<objective>" | "x<suspect>:<question>": [time, "A" | "B" | ""] }
+  const isEvent = (k) => /^(start|o\d{1,2}|x\d{1,2}:[\w-]{1,40})$/.test(k);
+  function record(k) { const ev = (cur.st.s.ev ||= {}); ev[k] ||= [Date.now(), role() === "solo" ? "" : role()]; }
+  const eventsOut = () => Object.entries(cur.st.s.ev || {}).map(([k, [t, who]]) => [k, t, who]).sort((a, b) => (a[0] < b[0] ? -1 : 1));
+  // the earlier time wins, so both phones end up telling the same story
+  function eventsIn(list) {
+    const ev = (cur.st.s.ev ||= {});
+    for (const [k, t, who] of list || []) if (isEvent(k) && Number.isFinite(t) && !(ev[k] && ev[k][0] <= t)) ev[k] = [t, who === "A" || who === "B" ? who : ""];
+  }
+  function span(ms) {
+    const min = Math.round(ms / 6e4);
+    return min < 1 ? "under a minute" : min < 90 ? `${min} min` : min < 36 * 60 ? plural(Math.round(min / 60), "hour") : plural(Math.round(min / 1440), "day");
+  }
+  function howHtml() {
+    const { c, st } = cur, ev = st.s.ev || {};
+    if (!ev["o" + (c.objectives.length - 1)]) return ""; // closed before this was kept
+    const rows = (st.s.accused || []).map((t) => [t, "A wrong accusation"]);
+    for (const [k, [t, who]] of Object.entries(ev)) {
+      const by = who ? `Det. ${who}` : "You";
+      if (k === "start") rows.push([t, "The file was opened"]);
+      else if (k[0] === "o") rows.push([t, +k.slice(1) === c.objectives.length - 1 ? "Case closed" : `${by} solved objective ${+k.slice(1) + 1}`]);
+      else { const s = c.suspects[+k.slice(1).split(":")[0]]; if (s) rows.push([t, `${by} broke ${s.name}’s story`]); }
+    }
+    rows.sort((a, b) => a[0] - b[0]);
+    const from = ev.start?.[0];
+    return `<section class="howwe" aria-label="How the case went"><h3>How ${role() === "solo" ? "you" : "we"} did${from ? ` <small>${span(rows.at(-1)[0] - from)}, first file to closed</small>` : ""}</h3>
+      <ol>${rows.map(([t, text]) => `<li><time>${from ? "+" + span(Math.max(0, t - from)) : new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}</time><span>${esc(text)}</span></li>`).join("")}</ol></section>`;
+  }
+
   const hintCount = (i) => Math.max(+cur.st.s.hinted[i] || 0, +cur.st.s.teamHints?.[i] || 0);
   const plural = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
   function resultText() {
@@ -290,7 +321,7 @@
     return `🔍 Detective Duo: ${c.title} Case closed.\n${[role() === "solo" ? "Solved solo" : "Solved as a pair", hints ? plural(hints, "hint") : "no hints", plural(lies, "lie") + " cracked", wrong ? plural(wrong, "wrong accusation") : "right first time"].join(" · ")}`;
   }
   const resultLink = () => location.origin + location.pathname + `#/${cur.c.id}`;
-  const shareHtml = () => `<section class="result" aria-label="Share your result"><p class="result-text">${esc(resultText())}</p><button class="btn gold" type="button" id="share-result">${icon("share")} Share ${role() === "solo" ? "my" : "our"} result</button></section>`;
+  const shareHtml = () => howHtml() + `<section class="result" aria-label="Share your result"><p class="result-text">${esc(resultText())}</p><button class="btn gold" type="button" id="share-result">${icon("share")} Share ${role() === "solo" ? "my" : "our"} result</button></section>`;
   async function shareResult() {
     const text = resultText(), url = resultLink();
     if (navigator.share) {
@@ -488,7 +519,7 @@
       await type();
       const h = await sha(title), lies = cur.talks[si].filter((it) => it.lie);
       const hit = lies.find((it) => T.asked[it.id] && !T.cracked[it.id] && it.lie.proof.includes(h));
-      if (hit) { liveSay(si, { x: hit.id, d: exhibit }); T.cracked[hit.id] = true; freshCrack = true; T.log.push({ t: "c", text: hit.lie.crack }); flash("Breakthrough! They're rattled."); }
+      if (hit) { record(`x${si}:${hit.id}`); liveSay(si, { x: hit.id, d: exhibit }); T.cracked[hit.id] = true; freshCrack = true; T.log.push({ t: "c", text: hit.lie.crack }); flash("Breakthrough! They're rattled."); }
       else {
         const k = lies.some((it) => T.cracked[it.id] && it.lie.proof.includes(h)) ? -1
           : lies.some((it) => !T.asked[it.id] && it.lie.proof.includes(h)) ? -2
@@ -778,7 +809,7 @@
   // answer: the form that unlocked it (shared with a partner); shown: what the player typed, for the red-pen list
   async function solveObjective(i, answer, raw, shown) {
     const { c, st } = cur;
-    st.s.keys[i] = b64e(raw); st.s.answers[i] = norm(answer); st.s.typed[i] = String(shown || answer).trim().slice(0, 40);
+    record("o" + i); st.s.keys[i] = b64e(raw); st.s.answers[i] = norm(answer); st.s.typed[i] = String(shown || answer).trim().slice(0, 40);
     cur.payloads[i] = await readStage(c, i, st.s.keys[i]);
     rebuild(); st.save();
     const closed = i === c.objectives.length - 1, pl = cur.payloads[i];
@@ -1061,7 +1092,7 @@
     const r = Object.keys(st.s.cleared).filter((i) => st.s.cleared[i]);
     const t = Object.fromEntries(Object.entries(st.s.typed || {}).filter(([i]) => st.s.keys[i]));
     const h = c.objectives.map((_, i) => hintCount(i)), a = [...(st.s.accused || [])].sort();
-    const json = JSON.stringify({ v: 1, c: c.id, o, q, m, x, l, r, t, h, a, w: wallOut(), n: notesOut() }).replace(/[\u0080-\uffff]/g, (ch) => "\\u" + ch.charCodeAt(0).toString(16).padStart(4, "0"));
+    const json = JSON.stringify({ v: 1, c: c.id, o, q, m, x, l, r, t, h, a, e: eventsOut(), w: wallOut(), n: notesOut() }).replace(/[\u0080-\uffff]/g, (ch) => "\\u" + ch.charCodeAt(0).toString(16).padStart(4, "0"));
     return "DD1." + toB64u(json);
   }
   function parseCode(raw) {
@@ -1099,7 +1130,7 @@
       const k = linkKey(l); if (st.s.board.links.includes(k)) continue;
       st.s.board.links.push(k); pin(l.a); pin(l.b); got.l++;
     }
-    got.w = wallIn(d.w); got.n = notesIn(d.n);
+    got.w = wallIn(d.w); got.n = notesIn(d.n); eventsIn(d.e);
     for (const i of d.r || []) st.s.cleared[i] = true;
     (d.h || []).forEach((n, i) => { if (n > (+st.s.teamHints?.[i] || 0)) (st.s.teamHints ||= {})[i] = Math.min(3, +n); });
     if (d.a?.length) st.s.accused = [...new Set([...(st.s.accused || []), ...d.a])];

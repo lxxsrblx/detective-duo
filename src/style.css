@@ -1402,3 +1402,11 @@ body:has(#reader:not([hidden])) .toast{bottom:5.2rem}
 .sticky textarea{width:100%;border:0;background:transparent;color:inherit;font:inherit;resize:vertical}
 .sticky-add{align-self:flex-start;display:inline-flex;align-items:center;gap:.4rem;min-height:2.6rem;padding:.4rem .8rem;border:1px dashed #2a211788;border-radius:3px;background:none;color:#2a2117;font:700 .74rem var(--mono);cursor:pointer}
 .notetag{display:block;margin-top:.3rem;padding:.2rem .5rem;background:#f7e27a;color:#2a2117;font:500 1.05rem/1.2 "Caveat",cursive;border-radius:1px;justify-self:start}
+
+/* how we did */
+.howwe{margin:1rem 0;padding:1rem;background:var(--panel);border:1px solid var(--line);border-radius:4px}
+.howwe h3{margin:0 0 .7rem;font:400 1.15rem var(--type)}
+.howwe h3 small{display:block;font:.72rem var(--mono);color:var(--dim)}
+.howwe ol{list-style:none;margin:0;padding:0}
+.howwe li{display:flex;gap:.8rem;padding:.35rem 0;border-top:1px dashed var(--line);font:.85rem var(--mono)}
+.howwe time{flex:none;width:5.5rem;color:var(--gold)}

@@ -168,6 +168,7 @@
       $(".acc-go").click(); await wait();
       ok("their old signature isn't reused", /Waiting for/.test($(".acc-msg").textContent));
       TEST_PARTNER(room, { sign: { c: "test-case", k: 0, d: proofId, n: 11 } });
+      TEST_PUT(`rooms/${room}/p/test-case/them`, { who: "B", code: "DD1." + btoa(JSON.stringify({ v: 1, c: "test-case", o: [], e: [["x1:saw", Date.now() - 6e4, "B"], ["__proto__", 1, "A"]] })) }); await wait(900);
       ok("two matching signatures close the case", await until(() => /evidence holds/.test($(".acc-msg")?.textContent || "")));
     }
     ok("and the case closes", await until(() => $(".closed-box") && !$("#accuse")));
@@ -177,6 +178,10 @@
     ok("and gives nothing away", !/Basil|Butler|Confession|alpha/i.test(result));
     let shared; Object.defineProperty(navigator, "share", { configurable: true, value: async (d) => { shared = d; } });
     $("#share-result").click(); await wait();
+    const how = $(".howwe")?.textContent || "";
+    ok("closing shows how it went", /How (you|we) did/.test(how) && /Case closed/.test(how) && /solved objective 1/.test(how) && how.indexOf("file was opened") < how.indexOf("solved objective"));
+    if (innerWidth <= 620) ok("with what your partner did in it", /Det\. B broke/.test(how));
+    ok("the memo is dated in the story’s year", /2024/.test($(".memo-meta")?.textContent || ""));
     ok("sharing sends the card and a link to the case", shared?.text === result && shared.url.endsWith("#/test-case"));
   } catch (e) { out.push("FAIL stopped: " + e.stack); }
   ok("no script errors " + window.errors.join(" | "), !window.errors.length);
