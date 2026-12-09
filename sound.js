@@ -111,8 +111,10 @@
   // ---------- controls ----------
   function paint() {
     const f = document.getElementById("sfx-toggle"), a = document.getElementById("amb-toggle");
-    if (f) { f.setAttribute("aria-pressed", String(pref.fx)); f.innerHTML = window.icon(pref.fx ? "sound" : "mute"); f.title = pref.fx ? "Sound effects: on" : "Sound effects: off"; }
-    if (a) { a.innerHTML = window.icon("rain"); a.setAttribute("aria-pressed", String(pref.amb)); a.classList.toggle("on", pref.amb); a.title = pref.amb ? "Ambience: on" : "Ambience: off"; }
+    const row = (el, label, on) => (el.classList.contains("mi") ? `<span class="mi-l">${label}</span><b class="mi-s">${on ? "On" : "Off"}</b>` : "");
+    if (f) { f.setAttribute("aria-pressed", String(pref.fx)); f.setAttribute("aria-checked", String(pref.fx)); f.innerHTML = window.icon(pref.fx ? "sound" : "mute") + row(f, "Sound effects", pref.fx); f.title = pref.fx ? "Sound effects: on" : "Sound effects: off"; }
+    if (a) { a.innerHTML = window.icon("rain") + row(a, "Rain", pref.amb); a.setAttribute("aria-pressed", String(pref.amb)); a.setAttribute("aria-checked", String(pref.amb)); a.classList.toggle("on", pref.amb); a.title = pref.amb ? "Ambience: on" : "Ambience: off"; }
+    document.getElementById("menu-btn")?.classList.toggle("amb", pref.amb);
   }
   function setFx(v) { pref.fx = v; save(); paint(); if (v) play("click"); }
   function setAmb(v) { pref.amb = v; save(); paint(); v ? startAmb() : stopAmb(); }

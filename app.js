@@ -163,7 +163,7 @@
     tab = TABS.includes(tab) ? tab : "briefing";
     const unread = cur.docs.filter((d) => held(d) && !st.s.read[d.id]).length;
     const newQs = c.suspects.reduce((a, _, i) => a + askable(i).length, 0);
-    const pip = (k) => (k ? ` <b class="pip">${k}</b>` : "");
+    const pip = (k) => (k ? ` <b class="pip dot" title="${k} new"><span class="sr">${k} new</span></b>` : "");
     const shownTab = tab === "talk" ? "suspects" : tab;
     const TAB_UI = [["briefing", icon("briefing"), "Briefing", ""], ["evidence", icon("evidence"), "Evidence", pip(unread)], ["suspects", icon("suspects"), "Suspects", pip(newQs)], ["board", icon("board"), "Board", ""], ["objectives", icon("goals"), "Goals", ""]];
     app.innerHTML = `
@@ -175,8 +175,7 @@
       </header>
       <nav class="tabs" aria-label="Case sections">${TAB_UI.map(([k, ic, l, pp]) => `<a href="#/${id}/${k}" class="${k === shownTab ? "on" : ""}"><span class="ti" aria-hidden="true">${ic}</span><span class="tl">${l}</span>${pp}</a>`).join("")}</nav>
       <main class="wrap rise ${tab === "board" ? "wide" : ""}" id="pane"></main>
-      <footer class="casefoot"><span>Case file stored on this device</span><span aria-hidden="true">·</span><button class="link" id="reset">Reset progress</button></footer>`;
-    $("#reset").onclick = () => { if (confirm("Wipe ALL progress for this case on this device?")) { localStorage.removeItem(st.K); cur = null; caseView(id, "briefing"); } };
+      <footer class="casefoot"><span>Case file stored on this device</span></footer>`;
     $("#share").onclick = () => openSync();
     $("#nbopen").onclick = toggleNotebook; syncNbBtns();
     if ($("#rolechip")) $("#rolechip").onclick = () => openMode(true);
@@ -544,7 +543,10 @@
     p.innerHTML = `<h2 class="sect"><span class="tape">Objectives</span></h2><div class="trail">` + c.objectives.map((o, i) => {
       const done = !!st.s.keys[i], open = i === 0 || !!st.s.keys[i - 1];
       if (done) return `<div class="obj done"><span class="num">${icon("check")}</span><span class="solvedstamp" aria-hidden="true">Solved</span><h3>Objective ${i + 1}</h3><p>${esc(o.q)}</p><p class="ok">${esc(payloads[i].msg)}</p></div>`;
-      if (!open) return `<div class="obj locked"><span class="num">${i + 1}</span><h3>Objective ${i + 1}</h3><p class="meta">${icon("lock", "inline")} Solve objective ${i} to unlock.</p></div>`;
+      if (!open) {
+        const left = c.objectives.length - i;
+        return st.s.keys[i - 2] || i === 1 ? `<div class="obj locked rest"><span class="num">${icon("lock")}</span><p>${left === 1 ? "One more objective opens" : `${left} more objectives open, one at a time,`} once you solve this one.</p></div>` : "";
+      }
       return `<div class="obj open" data-i="${i}"><span class="num">${i + 1}</span><h3>Objective ${i + 1}</h3><p>${esc(o.q)}</p>
         ${isAccuse(i) ? `<div class="accuse-cta"><button class="btn gold acc-open" type="button">Make your accusation</button><button class="link typeit" type="button">Type a name instead</button></div>` : ""}
         <form ${isAccuse(i) ? "hidden" : ""}><input name="a" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${esc(o.placeholder)}" required><button class="btn">Submit</button></form>
@@ -824,11 +826,14 @@
       if (now && !before) { sfx("ding"); flash(`${pWho(now)} joined the room${now.c ? ` (on "${caseName(now.c)}")` : ""}`); }
       else if (!now && before) flash("Your partner left the room");
       else if (now && before && now.c !== before.c && now.c && (!cur || cur.c.id !== now.c)) flash(`${pWho(now)} opened "${caseName(now.c)}"`);
-      for (const [u, v] of Object.entries(live.others)) for (const kind of ["show", "ask"]) {
+      for (const [u, v] of Object.entries(live.others)) for (const kind of ["show", "ask", "point"]) {
         const x = v[kind], k = kind + "|" + u;
         if (!x || !x.n || live.seen[k] === x.n) continue;
         live.seen[k] = x.n;
-        if (!live.first) { showCard = { kind, ...x, who: pWho(v) }; sfx("ding"); renderShowCard(); }
+        if (live.first) continue;
+        const open = !$("#reader").hidden && viewList[openIdx];
+        if (kind === "point" && open && cur && cur.c.id === x.c && open.id === x.d) { pointAt(x.b, pWho(v)); sfx("pin"); continue; }
+        showCard = { kind, ...x, who: pWho(v) }; sfx("ding"); renderShowCard();
       }
       live.first = false;
       liveChip(); liveBox(); liveHome(); showBtn();
@@ -965,9 +970,9 @@
   //   players/UID/ask  = { c, d, t, n }  "can you show me this one?"
   // Your partner gets a small card at the top of the screen and opens it when they're ready.
   let showCard = null, shownBy = "";
-  function liveSend(kind, d) {
+  function liveSend(kind, d, extra) {
     if (!live || !fb || !cur) return;
-    fb.D.update(roomRef(`/players/${fb.uid}`), { [kind]: { c: cur.c.id, d: d.id, t: d.title, n: Date.now() } }).catch((e) => console.warn(`live ${kind}:`, e));
+    fb.D.update(roomRef(`/players/${fb.uid}`), { [kind]: { c: cur.c.id, d: d.id, t: d.title, n: Date.now(), ...extra } }).catch((e) => console.warn(`live ${kind}:`, e));
   }
   function renderShowCard() {
     $("#showcard")?.remove();
@@ -977,6 +982,8 @@
     el.id = "showcard"; el.className = "showcard"; el.setAttribute("role", "status");
     el.innerHTML = s.kind === "show"
       ? `<span class="sc-ico" aria-hidden="true">${icon("evidence")}</span><p><b>${esc(s.who)}</b> is showing you <b>${esc(s.t)}</b>${from}</p><button class="btn small gold" id="sc-go">${here ? "Open" : "Go there"}</button><button class="sc-x" id="sc-x" aria-label="Dismiss">✕</button>`
+      : s.kind === "point"
+      ? `<span class="sc-ico" aria-hidden="true">${icon("clip")}</span><p><b>${esc(s.who)}</b> is pointing at a line in <b>${esc(s.t)}</b>${from}</p><button class="btn small gold" id="sc-go">${here ? "Look" : "Go there"}</button><button class="sc-x" id="sc-x" aria-label="Dismiss">✕</button>`
       : `<span class="sc-ico" aria-hidden="true">${icon("share")}</span><p><b>${esc(s.who)}</b> asks to see <b>${esc(s.t)}</b>${from}</p><button class="btn small gold" id="sc-go">${here ? "Show it" : "Go there"}</button><button class="sc-x" id="sc-x" aria-label="Dismiss">✕</button>`;
     document.body.append(el);
     $("#sc-x").onclick = () => { showCard = null; renderShowCard(); };
@@ -991,7 +998,10 @@
     const d = cur.docs.find((x) => x.id === s.d && x.title === s.t);
     if (!d) return flash("Still catching up with your partner's progress. Try again in a moment.");
     showCard = null; renderShowCard();
-    if (s.kind === "show") { hitQ = ""; viewList = [d]; openIdx = 0; shownBy = s.who; showDoc(); }
+    if (s.kind === "point") {
+      if (held(d)) openDoc(d.id); else { hitQ = ""; viewList = [d]; openIdx = 0; shownBy = s.who; showDoc(); }
+      pointAt(s.b, s.who);
+    } else if (s.kind === "show") { hitQ = ""; viewList = [d]; openIdx = 0; shownBy = s.who; showDoc(); }
     else { liveSend("show", d); sfx("paper"); flash(`Showing "${d.title}" to ${s.who}`); }
   }
   // the "Show partner" button in the reader: only for your own files, while your partner is in the room
@@ -1004,6 +1014,44 @@
     sb.innerHTML = `${icon("share")}<span class="l-long">Show ${esc(pWho(p).replace("Your partner", "partner"))}</span><span class="l-short">Show</span>`;
     sb.onclick = () => { liveSend("show", d); sfx("paper"); flash(`Showing "${d.title}" to ${pWho(p)}`); sb.disabled = true; sb.innerHTML = `${icon("check")}<span class="l-long">Shown</span><span class="l-short">Shown</span>`; };
   }
+
+  // ---------- point at a line (live room) ----------
+  // Tap a passage in a file and a small "Point this out" chip appears. Your partner sees the passage light up:
+  // straight away if they have that file open, otherwise from a card. Passages are counted the same way on both
+  // phones (the n-th paragraph, list item, row… of the file), so only the number travels.
+  const POINT_SEL = "p, li, tr, dd, dt, blockquote, figcaption, h4, pre";
+  let pointEl = null, pointTop = 0;
+  const pointBlocks = () => [...($("#reader-doc article")?.querySelectorAll(POINT_SEL) || [])];
+  function pointAt(b, who) {
+    const el = pointBlocks()[+b]; if (!el) return;
+    document.querySelectorAll("#reader-doc .pointed").forEach((x) => { x.classList.remove("pointed", "mine"); delete x.dataset.by; });
+    el.classList.add("pointed"); if (!who) el.classList.add("mine");
+    el.dataset.by = who ? `${who.replace("Detective ", "Det. ")} is pointing here` : "You pointed here";
+    requestAnimationFrame(() => el.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" }));
+  }
+  function hidePointChip() { $("#pointchip").hidden = true; pointEl?.classList.remove("pointing"); pointEl = null; }
+  $("#reader-doc").addEventListener("click", (e) => {
+    const was = pointEl; hidePointChip();
+    if (!live || !partner() || !cur || e.target.closest("button, a, img, input, textarea")) return;
+    const sel = getSelection(); if (sel && !sel.isCollapsed) return;
+    const el = e.target.closest(POINT_SEL);
+    if (!el || !$("#reader-doc article")?.contains(el) || el === was || !el.textContent.trim()) return;
+    pointEl = el; el.classList.add("pointing"); pointTop = $(".reader-box", $("#reader")).scrollTop;
+    const chip = $("#pointchip"); chip.hidden = false;
+    $("#pointgo").innerHTML = `${icon("clip")} Point out to ${esc(pWho(partner()).replace("Your partner", "partner"))}`;
+    const r = el.getBoundingClientRect(), cw = chip.offsetWidth, ch = chip.offsetHeight;
+    chip.style.left = Math.max(8, Math.min(innerWidth - cw - 8, e.clientX - cw / 2)) + "px";
+    chip.style.top = Math.max(8, Math.min(innerHeight - ch - 70, (e.clientY - r.top > 40 ? e.clientY - ch - 14 : r.top - ch - 8))) + "px";
+  });
+  $("#pointchip").addEventListener("pointerdown", (e) => e.preventDefault());
+  $("#pointgo").onclick = () => {
+    const d = viewList[openIdx], el = pointEl, b = pointBlocks().indexOf(el);
+    hidePointChip(); if (!d || b < 0) return;
+    liveSend("point", d, { b }); pointAt(b, ""); sfx("pin");
+    flash(`Pointed it out to ${pWho(partner())}`);
+  };
+  // a real scroll puts the chip away; the tail of a flick under the tap doesn't
+  $(".reader-box", $("#reader")).addEventListener("scroll", (e) => { if (!$("#pointchip").hidden && Math.abs(e.target.scrollTop - pointTop) > 40) hidePointChip(); }, { passive: true });
 
   // ---------- document reader ----------
   let openIdx = -1, viewList = [], hitQ = "";
@@ -1022,7 +1070,7 @@
     const pinLbl = (on) => on ? `${icon("check")}<span class="l-long">On the board</span><span class="l-short">Pinned</span>` : `${icon("board")}<span class="l-long">Pin to board</span><span class="l-short">Pin</span>`;
     pb.innerHTML = pinLbl(pinned); pb.disabled = pinned;
     pb.onclick = () => { st.s.board.pins[pref] = { x: 0.12 + Math.random() * 0.76, y: 0.1 + Math.random() * 0.78 }; st.save(); sfx("pin"); flash("Pinned to the board"); pb.innerHTML = pinLbl(true); pb.disabled = true; };
-    $(".rn-pager").hidden = !!shownBy; showBtn();
+    $(".rn-pager").hidden = !!shownBy; showBtn(); hidePointChip();
     $("#pos").textContent = `${openIdx + 1} of ${viewList.length}`; $("#prev").disabled = openIdx <= 0; $("#next").disabled = openIdx >= viewList.length - 1;
     if (held(d) && !st.s.read[d.id]) { st.s.read[d.id] = true; st.save(); }
     $(".reader-box", $("#reader")).scrollTop = 0;
@@ -1055,7 +1103,7 @@
   }
   function closeDoc() {
     if ($("#reader").hidden) return;
-    $("#reader").hidden = true; document.body.classList.remove("noscroll"); modalClose(); hitQ = ""; shownBy = ""; $("#selbar").hidden = true;
+    $("#reader").hidden = true; document.body.classList.remove("noscroll"); modalClose(); hitQ = ""; shownBy = ""; $("#selbar").hidden = true; hidePointChip();
     if (cur) route(true);
   }
   $("#reader").addEventListener("click", (e) => { if (e.target.closest("[data-close]")) closeDoc(); });
@@ -1275,6 +1323,27 @@
     if (e.target.closest(".tabs a, .folder:not(.empty), .back, .chip, .btn.small, .reader-nav button, .link:not(.hintbtn), .qbtn")) sfx("click");
   });
 
+  // ---------- settings menu: sound, rain, reset ----------
+  const menuBtn = $("#menu-btn"), menuEl = $("#menu");
+  menuBtn.innerHTML = icon("more");
+  function menuOpen(v) {
+    menuEl.hidden = !v; menuBtn.setAttribute("aria-expanded", String(v));
+    if (!v) return;
+    const r = menuBtn.getBoundingClientRect();
+    menuEl.classList.toggle("up", r.top > innerHeight / 2);
+    const rs = $("#menu-reset"); rs.hidden = !cur;
+    if (cur) rs.innerHTML = `${icon("reset")}<span class="mi-l">Reset this case</span>`;
+    menuEl.querySelector(".mi:not([hidden])")?.focus({ preventScroll: true });
+  }
+  menuBtn.onclick = () => menuOpen(menuEl.hidden);
+  document.addEventListener("pointerdown", (e) => { if (!menuEl.hidden && !e.target.closest(".audio")) menuOpen(false); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !menuEl.hidden) { menuOpen(false); menuBtn.focus(); } });
+  $("#menu-reset").onclick = () => {
+    menuOpen(false); if (!cur) return;
+    const { c, st } = cur;
+    if (confirm(`Start "${c.title}" over? All progress for this case on this device will be wiped.`)) { localStorage.removeItem(st.K); cur = null; caseView(c.id, "briefing"); }
+  };
+
   // ---------- router ----------
   function route(keepScroll) {
     const [, id, tab, sub] = location.hash.split("/");
@@ -1285,6 +1354,7 @@
   }
   addEventListener("hashchange", () => {
     if (!$("#zoom").hidden) closeZoom();
+    menuOpen(false);
     $("#selbar").hidden = true; closeAccuse();
     if (!$("#notebook").hidden && (!cur || location.hash.split("/")[1] !== cur.c.id)) closeNotebook();
     if (!$("#reader").hidden) { $("#reader").hidden = true; document.body.classList.remove("noscroll"); modalClose(); }

@@ -9,7 +9,13 @@
 <link rel="stylesheet" href="style.css?v=__V__">
 </head>
 <body>
-<div class="audio" role="group" aria-label="Sound"><button id="sfx-toggle" aria-pressed="true" title="Sound effects"></button><button id="amb-toggle" aria-pressed="false" title="Ambience"></button></div>
+<div class="audio" role="group" aria-label="Settings"><button id="menu-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="menu" aria-label="Settings"></button>
+  <div id="menu" class="menu" role="menu" aria-label="Settings" hidden>
+    <button id="sfx-toggle" class="mi" type="button" role="menuitemcheckbox" aria-checked="true"></button>
+    <button id="amb-toggle" class="mi" type="button" role="menuitemcheckbox" aria-checked="false"></button>
+    <button id="menu-reset" class="mi danger" type="button" role="menuitem" hidden></button>
+  </div>
+</div>
 <div id="app"><p class="loading">Opening the archive…</p></div>
 <div id="reader" class="reader" hidden>
   <div class="reader-bg" data-close></div>
@@ -38,6 +44,7 @@
   </div>
   <div class="nb-foot">Saved on this device</div>
 </aside>
+<div id="pointchip" class="selbar pointchip" hidden><button id="pointgo" type="button">Point out</button></div>
 <div id="selbar" class="selbar" hidden><button id="noteit" type="button">Note it</button><button id="addtime" type="button">Timeline</button></div>
 <div id="picker" class="reader" hidden>
   <div class="reader-bg" data-pclose></div>

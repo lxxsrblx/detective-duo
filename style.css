@@ -1202,3 +1202,75 @@ button.rolechip{border:0;cursor:pointer}
   #reader .reader-nav .rn-pager button{width:2.3rem;padding:0}
   #reader .reader-pos{font-size:.68rem;white-space:nowrap}
 }
+
+/* point at a line */
+.pointchip[hidden]{display:none}
+.pointchip{z-index:59}
+#reader-doc .pointing{background:#e0b86230;box-shadow:0 0 0 4px #e0b86230;border-radius:2px;cursor:pointer}
+#reader-doc .pointed{background:#ffd95a70;box-shadow:0 0 0 5px #ffd95a70;border-radius:2px;animation:pointflash 1.4s ease-out}
+#reader-doc .pointed.mine{background:#ffd95a40;box-shadow:0 0 0 5px #ffd95a40;animation:none}
+#reader-doc .pointed:not(tr)::before{content:attr(data-by);display:block;margin:0 0 .25rem;font:700 .62rem/1.2 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:#8a2a1f}
+@keyframes pointflash{0%,30%{background:#ffd95a;box-shadow:0 0 0 9px #ffd95acc}100%{background:#ffd95a70;box-shadow:0 0 0 5px #ffd95a70}}
+@media (prefers-reduced-motion:reduce){#reader-doc .pointed{animation:none}}
+
+/* ================= UI pass: calmer, roomier, easier to read ================= */
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* "new" on the tabs is a quiet dot, not a big red number */
+.pip.dot,.tabs a .pip.dot{display:inline-block;width:.5rem;height:.5rem;min-width:0;padding:0;border-radius:50%;background:var(--gold);box-shadow:0 0 0 2px #130f0c;font-size:0;line-height:0;vertical-align:.15em}
+.tabs a.on .pip.dot{background:#1d1610;box-shadow:none}
+@media (max-width:620px){.tabs a .pip.dot{top:.55rem;left:calc(50% + .65rem)}}
+
+/* settings menu: one button instead of separate sound + rain */
+.audio .menu{position:absolute;right:0;top:calc(100% + .4rem);z-index:2;display:flex;flex-direction:column;min-width:13rem;padding:.3rem;background:#1d1610;border:1px solid #4a3b2e;border-radius:6px;box-shadow:0 12px 30px #000c;animation:rise .15s ease both}
+.audio .menu.up{top:auto;bottom:calc(100% + .4rem)}
+.audio .menu[hidden]{display:none}
+.audio .menu .mi{display:flex;align-items:center;gap:.65rem;width:100%;height:auto;min-height:2.75rem;padding:.5rem .75rem;margin:0;border:0;border-radius:4px;background:none;color:var(--ink);font:700 .8rem var(--mono);letter-spacing:.03em;text-align:left;box-shadow:none;opacity:1;cursor:pointer}
+.audio .menu .mi:hover,.audio .menu .mi:focus-visible{background:#2a2017;outline:none}
+.audio .menu .mi .i{width:1.1rem;height:1.1rem;color:var(--gold);flex:none}
+.audio .menu .mi .mi-l{flex:1}
+.audio .menu .mi .mi-s{font-size:.7rem;color:var(--dim);letter-spacing:.08em;text-transform:uppercase}
+.audio .menu .mi[aria-checked="true"] .mi-s{color:#a7dcae}
+.audio .menu .mi.danger{margin-top:.25rem;border-top:1px solid #4a3b2e;border-radius:0 0 4px 4px;color:#e9a497}
+.audio .menu .mi.danger .i{color:#e0705f}
+.audio .menu .mi[hidden]{display:none}
+#menu-btn{position:relative}
+#menu-btn.amb::after{content:"";position:absolute;top:.3rem;right:.3rem;width:.45rem;height:.45rem;border-radius:50%;background:#7fb3d9;box-shadow:0 0 0 2px #130f0c}
+@media (max-width:620px){
+  .topright{margin-right:3.2rem}
+}
+
+/* Goals: one quiet line for everything still locked */
+.obj.locked.rest{display:flex;align-items:center;gap:.8rem;padding:.8rem 1rem}
+.obj.locked.rest .num{position:static;flex:none;width:2rem;height:2rem}
+.obj.locked.rest p{margin:0;font-size:.92rem}
+
+/* bigger small print */
+.tabs a{font-size:.74rem}
+@media (min-width:621px){.tabs a{font-size:.84rem}}
+.lineup .card.sus .status,.card.sus .role{font-size:.78rem}
+.casehead .progress .meta,.rolechip,.livechip{font-size:.76rem}
+.casehead .caseno,.folder .caseno{font-size:.74rem}
+.file small{font-size:.82rem}
+.doc-tag{font-size:.72rem}
+.casefoot{font-size:.78rem}
+#reader .reader-nav button{font-size:.74rem}
+@media (max-width:620px){
+  .lineup .card.sus .status{font-size:.76rem}
+  .tabs a{font-size:.72rem}
+}
+
+/* one button language: square-cornered paper-and-ink everywhere */
+.toast{border-radius:4px}
+.picker-box{border-radius:6px}
+.picker-box textarea{border-radius:4px}
+.obj .hintbtn,.chip,.glance span{border-radius:3px}
+
+/* interviews: "Present evidence" stays in reach on a phone */
+@media (max-width:620px){
+  .ask{padding-bottom:4.4rem}
+  .ask .btn.present{position:fixed;left:.8rem;right:.8rem;width:auto;bottom:calc(4.4rem + env(safe-area-inset-bottom));z-index:19;margin:0;min-height:3rem;box-shadow:0 6px 18px #000c}
+}
+@media (max-width:620px){body:has(.btn.present) .toast{bottom:8.2rem}}
+/* the rise-in animation must let go once it's done: a lingering transform pins "fixed" children to the page instead of the screen */
+.rise{animation-fill-mode:backwards}
