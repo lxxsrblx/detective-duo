@@ -34,6 +34,7 @@
     await until(() => $(".casehead"));
 
     await go("evidence"); const here = location.hash, file = () => $$("#files .file:not(.locked)")[0];
+    ok("a new game marks every file you hold as unread, before you open any", $$("#files .file:not(.locked)").every((f) => f.querySelector(".new")?.getClientRects().length));
     file().click(); await wait();
     ok("a file opens", !$("#reader").hidden);
     history.back(); await wait(600);

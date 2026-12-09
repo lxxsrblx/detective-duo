@@ -346,7 +346,6 @@
       const multi = new Set(list.map((d) => d.stage)).size > 1;
       const flag = (d) => notesOn(d.id).map(([who, [, text]]) => `<span class="notetag">${who === me() ? "You" : who === "S" ? "Note" : `Detective ${who}`}: ${esc(text)}</span>`).join("");
       const head = (d, k) => multi && (k === 0 || list[k - 1].stage !== d.stage) ? `<h3 class="batch">${d.stage ? `Unlocked by objective ${d.stage}` : "Original case file"}</h3>` : "";
-      $("#files").classList.toggle("untouched", !docs.some((d) => st.s.read[d.id]));
       $("#files").innerHTML = list.length ? list.map((d, k) => head(d, k) + (!held(d) ? `
         <button class="file locked" data-id="${d.id}" aria-label="${esc(d.title)}, held by Detective ${d.owner}"><span class="exno" aria-hidden="true">${String(cur.docs.indexOf(d) + 1).padStart(2, "0")}</span>
           <span class="ico">${icon("lock")}</span>

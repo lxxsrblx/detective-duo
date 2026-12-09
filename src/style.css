@@ -604,7 +604,6 @@ button.rolechip{border:0;cursor:pointer}
 @media (prefers-reduced-motion:reduce){.chat::before{animation:none}}
 
 /* ---------- evidence list v2: quiet markers, one panel on phones ---------- */
-#files.untouched .new{display:none}
 .file .new{width:.5rem;height:.5rem;box-shadow:none}
 .file:not(.unread):not(.locked) .ico{opacity:.7}
 @media (max-width:620px){
