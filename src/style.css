@@ -1308,3 +1308,27 @@ button.rolechip{border:0;cursor:pointer}
 .hint .askfile:disabled{color:#6b5a3a;text-decoration:none}
 .hintbtn[hidden]{display:none}
 .welcome .link{justify-self:start;text-align:left}
+
+/* ---------- reader on a phone: a full-screen sheet over one quiet row of controls ---------- */
+@media (max-width:620px){
+  body:not(.nb-open) #reader{padding:0}
+  #reader .reader-box{display:flex;flex-direction:column;height:100%;border-radius:0}
+  #reader .reader-x{flex:none;align-self:flex-end;width:2.6rem;height:2.6rem;margin:.6rem .6rem -3.2rem 0}
+  #reader-doc{flex:1 0 auto;display:flex;flex-direction:column}
+  #reader-doc .doc{flex:1 0 auto;border-radius:0}
+  #reader .reader-nav{flex:none;gap:.25rem;padding:.35rem .4rem .45rem;border-radius:0}
+  #reader .rn-pager{display:contents}
+  /* the count is still read out, it just takes no room */
+  #reader .reader-pos{position:absolute;width:1px;height:1px;min-width:0;overflow:hidden;clip-path:inset(50%)}
+  #reader #prev{order:-1}
+  #reader #next{order:1}
+  #reader .reader-acts{flex:1;justify-content:space-evenly;gap:.25rem}
+  #reader .reader-nav button{height:3.2rem;border-color:transparent;background:none}
+  #reader .reader-nav .rn-pager button{width:2.75rem;font-size:1.2rem}
+  #reader .reader-nav .reader-acts button{flex:1;min-width:0;flex-direction:column;gap:.2rem;padding:0;font-size:.66rem}
+  #reader .reader-nav .reader-acts .i,#reader .reader-nav .reader-acts svg{width:1.3rem;height:1.3rem}
+}
+
+/* a centred fixed box is only offered half the screen unless it asks for its own width */
+.toast{width:max-content;max-width:92vw}
+body:has(#reader:not([hidden])) .toast{bottom:5.2rem}

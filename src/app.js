@@ -342,7 +342,7 @@
     $("#files").onclick = (e) => { const f = e.target.closest(".file"); if (!f) return; if (f.classList.contains("locked")) {
         const d = cur.docs.find((x) => x.id === f.dataset.id), p = partner();
         if (!p || !d) return flash(partnerMsg());
-        liveSend("ask", d); sfx("pin"); return flash(`Asked ${pWho(p)} to show you "${d.title}"`);
+        sfx("pin"); return liveSend("ask", d, `Asked ${pWho(p)} to show you "${d.title}"`);
       }
       openDoc(f.dataset.id, query); };
   }
@@ -627,7 +627,7 @@
       if ((st.s.tries[i] || 0) >= 3 && hintLevel(i) < 3) hb.classList.add("nudge");
       $(".hints", box).onclick = (e) => {
         const b = e.target.closest(".askfile"), d = b && cur.docs.find((x) => x.id === b.dataset.id); if (!d || !partner()) return;
-        liveSend("ask", d); sfx("pin"); flash(`Asked ${pWho(partner())} to show you "${d.title}"`); b.disabled = true; b.textContent = "asked";
+        sfx("pin"); b.disabled = true; b.textContent = "asked"; liveSend("ask", d, `Asked ${pWho(partner())} to show you "${d.title}"`);
       };
       if ($(".acc-open", box)) {
         $(".acc-open", box).onclick = () => openAccuse(i);
@@ -950,7 +950,7 @@
     const { D, uid } = fb;
     const seat = await takeSeat(room.code);
     const me = D.ref(fb.db, `rooms/${room.code}/players/${uid}`);
-    try { await D.set(me, { role: room.role, c: cur ? cur.c.id : "", at: D.serverTimestamp() }); }
+    try { await D.set(me, { role: room.role, c: cur ? cur.c.id : "", at: D.serverTimestamp(), ...room.out }); }
     catch (e) { throw /permission/i.test(e.code || e.message) ? new Error(FULL) : e; }
     D.onDisconnect(me).remove();
     if (seat) D.onDisconnect(seat).remove();
@@ -958,7 +958,7 @@
   }
   async function liveEnter(code, myRole) {
     const { D, uid } = fb;
-    const next = { code, role: myRole, others: {}, seen: {}, pending: {}, sent: {}, offs: [], first: true };
+    const next = { code, role: myRole, others: {}, seen: {}, pending: {}, sent: {}, out: {}, offs: [], first: true };
     liveOff(false);
     await sit(next); // throws if the room is full
     live = next;
@@ -983,7 +983,8 @@
         const x = v[kind], k = kind + "|" + u;
         if (!x || !x.n || live.seen[k] === x.n) continue;
         live.seen[k] = x.n;
-        if (live.first) continue;
+        // already there when we arrived: still deliver a recent file or request we haven't opened or dismissed
+        if (live.first && (kind === "point" || Date.now() - x.n > RECENT || +localStorage.getItem("dd:done:" + kind) === x.n)) continue;
         const open = !$("#reader").hidden && viewList[openIdx];
         if (kind === "point" && open && cur && cur.c.id === x.c && open.id === x.d) { pointAt(x.b, pWho(v)); sfx("pin"); continue; }
         showCard = { kind, ...x, who: pWho(v) }; sfx("ding"); renderShowCard();
@@ -1145,9 +1146,17 @@
   //   players/UID/ask  = { c, d, t, n }  "can you show me this one?"
   // Your partner gets a small card at the top of the screen and opens it when they're ready.
   let showCard = null, shownBy = "";
-  function liveSend(kind, d, extra) {
-    if (!live || !fb || !cur) return;
-    fb.D.update(roomRef(`/players/${fb.uid}`), { [kind]: { c: cur.c.id, d: d.id, t: d.title, n: Date.now(), ...extra } }).catch((e) => console.warn(`live ${kind}:`, e));
+  const RECENT = 10 * 60e3;
+  const doneCard = () => { if (showCard) localStorage.setItem("dd:done:" + showCard.kind, showCard.n); showCard = null; renderShowCard(); };
+  // resolves true once the server has it; the toast says so, or says why not
+  async function liveSend(kind, d, ok, extra) {
+    if (!live || !fb || !cur) return false;
+    const msg = { c: cur.c.id, d: d.id, t: d.title, n: Date.now(), ...extra };
+    live.out[kind] = msg; // kept so a reconnect puts it back
+    const slow = setTimeout(() => flash("Not sent yet. It'll go through when you're back online."), 4000);
+    try { await fb.D.update(roomRef(`/players/${fb.uid}`), { [kind]: msg }); flash(ok); return true; }
+    catch (e) { console.warn(`live ${kind}:`, e); flash("Couldn't send that. Reload and try again."); return false; }
+    finally { clearTimeout(slow); }
   }
   function renderShowCard() {
     $("#showcard")?.remove();
@@ -1161,7 +1170,7 @@
       ? `<span class="sc-ico" aria-hidden="true">${icon("clip")}</span><p><b>${esc(s.who)}</b> is pointing at a line in <b>${esc(s.t)}</b>${from}</p><button class="btn small gold" id="sc-go">${here ? "Look" : "Go there"}</button><button class="sc-x" id="sc-x" aria-label="Dismiss">✕</button>`
       : `<span class="sc-ico" aria-hidden="true">${icon("share")}</span><p><b>${esc(s.who)}</b> asks to see <b>${esc(s.t)}</b>${from}</p><button class="btn small gold" id="sc-go">${here ? "Show it" : "Go there"}</button><button class="sc-x" id="sc-x" aria-label="Dismiss">✕</button>`;
     document.body.append(el);
-    $("#sc-x").onclick = () => { showCard = null; renderShowCard(); };
+    $("#sc-x").onclick = doneCard;
     $("#sc-go").onclick = () => {
       if (!cur || cur.c.id !== s.c) { s.go = true; location.hash = `#/${s.c}`; return; }
       showCardAct();
@@ -1172,12 +1181,12 @@
     s.go = false;
     const d = cur.docs.find((x) => x.id === s.d && x.title === s.t);
     if (!d) return flash("Still catching up with your partner's progress. Try again in a moment.");
-    showCard = null; renderShowCard();
+    doneCard();
     if (s.kind === "point") {
       if (held(d)) openDoc(d.id); else { hitQ = ""; viewList = [d]; openIdx = 0; shownBy = s.who; showDoc(); }
       pointAt(s.b, s.who);
     } else if (s.kind === "show") { hitQ = ""; viewList = [d]; openIdx = 0; shownBy = s.who; showDoc(); }
-    else { liveSend("show", d); sfx("paper"); flash(`Showing "${d.title}" to ${s.who}`); }
+    else { sfx("paper"); liveSend("show", d, `Sent "${d.title}" to ${s.who}`); }
   }
   // the "Show partner" button in the reader: only for your own files, while your partner is in the room
   function showBtn() {
@@ -1187,7 +1196,12 @@
     sb.hidden = !can; if (!can) return;
     sb.disabled = false;
     sb.innerHTML = `${icon("share")}<span class="l-long">Show ${esc(pWho(p).replace("Your partner", "partner"))}</span><span class="l-short">Show</span>`;
-    sb.onclick = () => { liveSend("show", d); sfx("paper"); flash(`Showing "${d.title}" to ${pWho(p)}`); sb.disabled = true; sb.innerHTML = `${icon("check")}<span class="l-long">Shown</span><span class="l-short">Shown</span>`; };
+    sb.onclick = async () => {
+      sfx("paper"); sb.disabled = true;
+      if (!(await liveSend("show", d, `Sent "${d.title}" to ${pWho(p)}`))) return showBtn();
+      sb.innerHTML = `${icon("check")}<span class="l-long">Sent</span><span class="l-short">Sent</span>`;
+      setTimeout(showBtn, 4000); // then it can be sent again, in case they missed it
+    };
   }
 
   // ---------- point at a line (live room) ----------
@@ -1222,8 +1236,8 @@
   $("#pointgo").onclick = () => {
     const d = viewList[openIdx], el = pointEl, b = pointBlocks().indexOf(el);
     hidePointChip(); if (!d || b < 0) return;
-    liveSend("point", d, { b }); pointAt(b, ""); sfx("pin");
-    flash(`Pointed it out to ${pWho(partner())}`);
+    pointAt(b, ""); sfx("pin");
+    liveSend("point", d, `Pointed it out to ${pWho(partner())}`, { b });
   };
   // a real scroll puts the chip away; the tail of a flick under the tap doesn't
   $(".reader-box", $("#reader")).addEventListener("scroll", (e) => { if (!$("#pointchip").hidden && Math.abs(e.target.scrollTop - pointTop) > 40) hidePointChip(); }, { passive: true });
