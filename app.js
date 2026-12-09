@@ -72,19 +72,30 @@
   function home() {
     document.title = "Detective Duo · Cold Case Files";
     cur = null;
+    const solved = cases.filter((c) => solvedCount(c) === c.objectives.length).length;
     app.innerHTML = `
-      <header class="hero"><div class="stamp">COLD CASE FILES</div><h1>Detective Duo</h1>
-        <p>A box of unsolved cases and two detectives. Pick a file from the archive.</p></header>
-      <main class="wrap"><h2 class="sect">The Archive</h2><div class="shelf">` +
+      <header class="hero"><div class="lamp" aria-hidden="true"></div><div class="stamp">COLD CASE FILES</div><h1>Detective Duo</h1>
+        <p>A box of unsolved cases and two detectives.<br>Pick a file from the archive.</p>
+        <p class="record">${solved} of ${cases.length} case${cases.length === 1 ? "" : "s"} closed</p></header>
+      <main class="wrap rise"><h2 class="sect">The Archive</h2><div class="shelf">` +
       cases.map((c) => {
         const n = solvedCount(c), t = c.objectives.length, done = n === t;
         return `<a class="folder ${done ? "closed" : ""}" href="#/${c.id}">
-          <span class="tab-label">${done ? "CLOSED" : n ? "IN PROGRESS" : "NEW"}</span>
+          <span class="clip" aria-hidden="true"></span>
+          <span class="tab-label">${done ? "CLOSED" : n ? "OPEN" : "NEW"}</span>
+          <p class="caseno">CASE No. ${esc(c.caseNo || "")}</p>
           <h3>${esc(c.title)}</h3><p class="meta">${esc(c.tagline)}</p>
-          <p class="diff" title="Difficulty">${stars(c.difficulty || 3)}</p>
-          <div class="bar"><i style="width:${(n / t) * 100}%"></i></div><p class="meta">${n}/${t} objectives solved</p></a>`;
+          <p class="diff" title="Difficulty">${stars(c.difficulty || 3)} <small>difficulty</small></p>
+          <ol class="steps sm">${c.objectives.map((_, i) => `<li class="${i < n ? "on" : ""}"></li>`).join("")}</ol>
+          <p class="meta">${n}/${t} objectives solved</p></a>`;
       }).join("") +
-      `<div class="folder empty"><h3>More coming…</h3><p class="meta">The next file is still being dug out of storage.</p></div></div></main>`;
+      `<div class="folder empty"><p class="caseno">CASE No. ${String(cases.length + 1).padStart(3, "0")}</p><h3>More coming…</h3><p class="meta">The next file is still being dug out of storage.</p></div></div>
+      <h2 class="sect">How it works</h2>
+      <ol class="how">
+        <li><b>1</b><span><h3>Read the files</h3><p>Reports, statements, ledgers and letters. Not everything is as it seems.</p></span></li>
+        <li><b>2</b><span><h3>Question suspects</h3><p>Catch them lying by presenting the right piece of evidence.</p></span></li>
+        <li><b>3</b><span><h3>Pin the connections</h3><p>String clues together on the board, and solve each objective to open the box.</p></span></li>
+      </ol></main>`;
   }
 
   const TABS = ["briefing", "evidence", "suspects", "talk", "board", "objectives"];
@@ -100,14 +111,16 @@
     const newQs = c.suspects.reduce((a, _, i) => a + askable(i).length, 0);
     const pip = (k) => (k ? ` <b class="pip">${k}</b>` : "");
     const shownTab = tab === "talk" ? "suspects" : tab;
+    const TAB_UI = [["briefing", "📁", "Briefing", ""], ["evidence", "🗃️", "Evidence", pip(unread)], ["suspects", "🕵️", "Suspects", pip(newQs)], ["board", "📌", "Board", ""], ["objectives", "🎯", "Goals", ""]];
     app.innerHTML = `
-      <header class="casehead"><a class="back" href="#/">← Archive</a>
+      <header class="casehead">
+        <div class="topline"><a class="back" href="#/">← Archive</a><span class="caseno">CASE No. ${esc(c.caseNo || "")}</span></div>
         <h1>${esc(c.title)}</h1><p class="meta">${esc(c.tagline)}</p>
-        <div class="bar big"><i style="width:${(n / t) * 100}%"></i></div>
-        <p class="meta">${closed ? "CASE CLOSED" : `${n} of ${t} objectives solved`}</p>
-        <nav class="tabs">${[["briefing", "Briefing"], ["evidence", "Evidence" + pip(unread)], ["suspects", "Suspects" + pip(newQs)], ["board", "Board"], ["objectives", "Objectives"]]
-          .map(([k, l]) => `<a href="#/${id}/${k}" class="${k === shownTab ? "on" : ""}">${l}</a>`).join("")}</nav></header>
-      <main class="wrap ${tab === "board" ? "wide" : ""}" id="pane"></main>
+        <div class="progress"><ol class="steps">${c.objectives.map((_, i) => `<li class="${i < n ? "on" : ""}" title="Objective ${i + 1}"></li>`).join("")}</ol>
+          <span class="meta">${closed ? "CASE CLOSED" : `${n} of ${t} objectives solved`}</span></div>
+      </header>
+      <nav class="tabs" aria-label="Case sections">${TAB_UI.map(([k, ic, l, pp]) => `<a href="#/${id}/${k}" class="${k === shownTab ? "on" : ""}"><span class="ti" aria-hidden="true">${ic}</span><span class="tl">${l}</span>${pp}</a>`).join("")}</nav>
+      <main class="wrap rise ${tab === "board" ? "wide" : ""}" id="pane"></main>
       <footer><button class="link" id="reset">Reset this case</button></footer>`;
     $("#reset").onclick = () => { if (confirm("Wipe ALL progress for this case on this device?")) { localStorage.removeItem(st.K); cur = null; caseView(id, "briefing"); } };
     const pane = $("#pane");
@@ -126,7 +139,10 @@
       const rank = hints === 0 && wrong <= 3 ? "Inspector" : hints <= 3 && wrong <= 8 ? "Detective" : "Rookie Sleuth";
       stats = `<div class="rank"><b>Rank: ${rank}</b><span>Lies cracked ${cracked}/${lies}</span><span>Connections ${st.s.board.links.length}/${cur.links.length}</span><span>Hints used ${hints}</span><span>Bad bluffs ${wrong}</span></div>`;
     }
-    p.innerHTML = `<h2 class="sect">The Case</h2><div class="prose">${c.briefing}</div>` +
+    const done = !!last;
+    p.innerHTML = `<div class="dossier"><aside class="facts"><span class="state ${done ? "ok" : ""}">${done ? "CLOSED" : "UNSOLVED"}</span>
+        <h3>Case summary</h3><dl>${(c.facts || []).map((f) => `<dt>${esc(f.k)}</dt><dd>${esc(f.v)}</dd>`).join("")}</dl></aside>
+      <div><h2 class="sect">The Case</h2><div class="prose">${c.briefing}</div></div></div>` +
       (last ? `<div class="closed-box"><h2>Case Closed</h2>${last.epilogue}${stats}</div>` : `<p><a class="btn" href="#/${c.id}/evidence">Open the evidence box →</a></p>`);
   }
 
@@ -159,12 +175,15 @@
     p.innerHTML = `<h2 class="sect">Suspects &amp; Interviews</h2>
       <p class="meta">Question them, and when they lie, <b>present evidence</b> to break them. New questions appear as the case opens up.</p><div class="cards">` +
       c.suspects.map((s, i) => {
-        const T = talkState(i), q = askable(i).length;
+        const T = talkState(i), q = askable(i).length, out = st.s.cleared[i];
         const lies = cur.talks[i].filter((it) => it.lie), done = lies.filter((it) => T.cracked[it.id]).length;
-        return `<div class="card ${st.s.cleared[i] ? "out" : ""}"><h3>${esc(s.name)}</h3><p class="meta">${esc(s.role)}</p><p>${esc(s.note)}</p>
-          <p class="meta">${q ? `<b class="pip">${q}</b> new question${q > 1 ? "s" : ""}` : "No new questions"}${lies.length ? ` · ${done}/${lies.length} lies cracked` : ""}</p>
+        return `<div class="card sus ${out ? "out" : ""}" style="--h:${(i * 47 + 18) % 360}">
+          <div class="mug" aria-hidden="true"><svg viewBox="0 0 64 64"><circle cx="32" cy="24" r="12"/><path d="M8 64c2-18 14-24 24-24s22 6 24 24z"/></svg>${out ? '<span class="cleared">CLEARED</span>' : ""}</div>
+          <div class="who"><h3>${esc(s.name)}</h3><p class="role">${esc(s.role)}</p></div>
+          <p class="note">${esc(s.note)}</p>
+          <p class="status">${q ? `<b class="pip">${q}</b> new question${q > 1 ? "s" : ""}` : "No new questions"}${lies.length ? ` · <span class="${done === lies.length ? "ok" : ""}">${done}/${lies.length} lies cracked</span>` : ""}</p>
           <div class="row"><a class="btn small gold" href="#/${c.id}/talk/${i}">Interview</a>
-          <button class="btn small" data-i="${i}">${st.s.cleared[i] ? "Put back" : "Rule out"}</button></div></div>`;
+          <button class="btn small" data-i="${i}">${out ? "Put back" : "Rule out"}</button></div></div>`;
       }).join("") + `</div>`;
     p.onclick = (e) => { const b = e.target.closest("button[data-i]"); if (!b) return; st.s.cleared[b.dataset.i] = !st.s.cleared[b.dataset.i]; st.save(); suspects(p); };
   }
@@ -322,16 +341,16 @@
   // ---------- objectives ----------
   function objectives(p) {
     const { c, st, payloads } = cur;
-    p.innerHTML = `<h2 class="sect">Objectives</h2>` + c.objectives.map((o, i) => {
+    p.innerHTML = `<h2 class="sect">Objectives</h2><div class="trail">` + c.objectives.map((o, i) => {
       const done = !!st.s.keys[i], open = i === 0 || !!st.s.keys[i - 1];
-      if (done) return `<div class="obj done"><h3>Objective ${i + 1} ✔</h3><p>${esc(o.q)}</p><p class="ok">${esc(payloads[i].msg)}</p></div>`;
-      if (!open) return `<div class="obj locked"><h3>Objective ${i + 1}</h3><p class="meta">🔒 Solve objective ${i} to unlock.</p></div>`;
-      return `<div class="obj" data-i="${i}"><h3>Objective ${i + 1}</h3><p>${esc(o.q)}</p>
+      if (done) return `<div class="obj done"><span class="num">✔</span><h3>Objective ${i + 1}</h3><p>${esc(o.q)}</p><p class="ok">${esc(payloads[i].msg)}</p></div>`;
+      if (!open) return `<div class="obj locked"><span class="num">${i + 1}</span><h3>Objective ${i + 1}</h3><p class="meta">🔒 Solve objective ${i} to unlock.</p></div>`;
+      return `<div class="obj open" data-i="${i}"><span class="num">${i + 1}</span><h3>Objective ${i + 1}</h3><p>${esc(o.q)}</p>
         <form><input name="a" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${esc(o.placeholder)}" required><button class="btn">Submit</button></form>
         <p class="msg" aria-live="polite"></p>
         <button class="link hintbtn" type="button">${st.s.hinted[i] ? "Hide hint" : "Need a hint?"}</button>
         <p class="hint" ${st.s.hinted[i] ? "" : "hidden"}>${esc(o.hint)}</p></div>`;
-    }).join("");
+    }).join("") + `</div>`;
     p.querySelectorAll(".obj[data-i]").forEach((box) => {
       const i = +box.dataset.i, msg = $(".msg", box), hint = $(".hint", box);
       $(".hintbtn", box).onclick = (e) => { hint.hidden = !hint.hidden; st.s.hinted[i] = !hint.hidden; if (!hint.hidden) st.s.hintsUsed[i] = true; st.save(); e.target.textContent = hint.hidden ? "Need a hint?" : "Hide hint"; };

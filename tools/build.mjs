@@ -71,7 +71,7 @@ async function buildCase(src) {
   }
 
   const out = {
-    id: src.id, title: src.title, tagline: src.tagline, difficulty: src.difficulty,
+    id: src.id, title: src.title, tagline: src.tagline, difficulty: src.difficulty, caseNo: src.caseNo, facts: src.facts || [],
     briefing: src.briefing,
     suspects: src.suspects.map((s, i) => ({ name: s.name, role: s.role, note: s.note, intro: s.intro, deflect: s.deflect, talk: talk0[i] })),
     links0, docs0: src.docs.filter((d) => !d.stage),
