@@ -54,14 +54,15 @@
     <button class="reader-x" data-sclose aria-label="Close">✕</button>
     <h3 class="picker-h">Play together</h3>
     <div class="live-box" id="live-box"></div>
-    <h4 class="sync-h sync-h-first">Or swap a progress code</h4>
-    <p class="meta">No connection? Send your partner this code or link so they can catch up. Merging only ever adds progress, so nothing gets overwritten.</p>
+    <details class="sync-swap" id="sync-swap"><summary class="sync-h sync-h-first">No connection? Swap a progress code</summary>
+    <p class="meta">Send your partner this code or link so they can catch up. Merging only ever adds progress, so nothing gets overwritten.</p>
     <textarea id="sync-out" rows="5" readonly></textarea>
     <div class="row"><button class="btn small gold" id="sync-copy">Copy code</button><button class="btn small" id="sync-link">Copy link</button></div>
     <h4 class="sync-h">Got a code from your partner?</h4>
     <textarea id="sync-in" rows="3" placeholder="Paste a code that starts with DD1."></textarea>
     <button class="btn" id="sync-merge">Merge their progress</button>
     <p class="msg" id="sync-msg" aria-live="polite"></p>
+    </details>
   </div>
 </div>
 <script src="cases/manifest.js?v=__V__"></script>

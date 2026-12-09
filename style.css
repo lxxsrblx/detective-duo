@@ -1121,3 +1121,36 @@ button.rolechip{border:0;cursor:pointer}
 .selbar button{display:inline-flex;align-items:center;gap:.35rem;padding:.45rem .7rem;border:0;border-radius:3px;background:none;color:var(--gold);font:700 .74rem var(--mono);letter-spacing:.03em;cursor:pointer}
 .selbar button:hover{background:var(--gold);color:#1d1610}
 .selbar .i{width:1rem;height:1rem}
+
+/* live room: one room for every case */
+.homelive{position:relative;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:.6rem;margin:1rem auto 0;font:.8rem var(--mono);color:var(--dim)}
+.homelive .btn{width:auto}
+.homelive a{color:var(--gold)}
+.live-me{margin-left:auto;font-weight:400;color:var(--dim);letter-spacing:.04em}
+.live-or{font:.72rem var(--mono);color:var(--dim);text-transform:uppercase;letter-spacing:.1em}
+#sync .live-join{flex-direction:row;margin:0}
+#sync .live-join input,#sync .live-join .btn{width:auto}
+#sync .live-join .btn{flex:none}
+.live-row{display:flex;flex-wrap:wrap;gap:.5rem}
+.sync-swap{border-top:1px dashed var(--line);padding-top:.9rem}
+.sync-swap>summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:.5rem;margin:0}
+.sync-swap>summary::-webkit-details-marker{display:none}
+.sync-swap>summary::after{content:"▾";margin-left:auto;transition:transform .2s}
+.sync-swap[open]>summary{margin-bottom:.6rem}
+.sync-swap[open]>summary::after{transform:rotate(180deg)}
+#sync .live-box{border-bottom:0;padding-bottom:.4rem}
+@media (max-width:620px){
+  #sync .picker-box{padding:1.1rem 1rem 1rem}
+  .live-acts{flex-direction:column;align-items:stretch;gap:.5rem}
+  .live-acts>.btn{min-height:2.75rem;font-size:.85rem}
+  .live-or{text-align:center;display:flex;align-items:center;gap:.6rem}
+  .live-or::before,.live-or::after{content:"";flex:1;border-top:1px solid var(--line)}
+  #sync .live-join{min-width:0}
+  #sync .live-join input{min-height:2.75rem}
+  #sync .live-join .btn{min-height:2.75rem;padding:0 1.1rem}
+  .live-row .btn{flex:1 1 auto;min-height:2.75rem;display:flex;align-items:center;justify-content:center}
+  .live-h{flex-wrap:wrap}
+  .sync-swap .row{display:flex;gap:.5rem}.sync-swap .row .btn{flex:1;min-height:2.6rem}
+  .sync-swap #sync-merge{width:100%}
+  .homelive{padding:0 1rem}
+}

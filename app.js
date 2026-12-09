@@ -131,6 +131,7 @@
         <p class="tag">A box of unsolved cases and two detectives.<br>Read the files, catch the liars, and name the killer.</p>
         <ol class="how3"><li><b>1</b> Read the files</li><li><b>2</b> Catch them lying</li><li><b>3</b> Pin the clues</li></ol>
         ${cta ? `<a class="btn cta" href="#/${cases[cta[0]].id}">${cta[1]}: ${esc(cases[cta[0]].title)} →</a>` : ""}
+        <div class="homelive" id="homelive"></div>
         <p class="record">${solved} of ${cases.length} case${cases.length === 1 ? "" : "s"} closed</p></header>
       <main class="wrap rise"><h2 class="sect"><span class="tape">The Archive</span></h2><div class="shelf">` +
       cases.map((c, i) => {
@@ -145,6 +146,7 @@
           <ol class="steps sm" aria-hidden="true">${c.objectives.map((_, k) => `<li class="${k < n ? "on" : ""}"></li>`).join("")}</ol></a>`;
       }).join("") +
       `<div class="folder empty"><p class="caseno">CASE No. ${String(cases.length + 1).padStart(3, "0")}</p><h3>More coming…</h3><p class="meta">The next file is still being dug out of storage.</p></div></div></main>`;
+    liveHome(); livePush();
   }
 
   const TABS = ["briefing", "evidence", "suspects", "talk", "board", "objectives"];
@@ -154,6 +156,7 @@
     if (!cur || cur.c.id !== id) await load(c);
     document.title = c.title + " · Detective Duo";
     const { st } = cur;
+    liveCase();
     const n = solvedCount(c), t = c.objectives.length, closed = n === t;
     const syncCode = tab === "sync" ? sub : null, liveCode = tab === "live" ? sub : null;
     if (syncCode || liveCode) tab = "briefing";
@@ -180,7 +183,7 @@
     const pane = $("#pane");
     ({ briefing, evidence, suspects, board, objectives }[tab] || ((p) => talkView(p, +sub)))(pane);
     if (!keepScroll) scrollTo(0, 0);
-    liveChip(); liveDrain(); liveResume();
+    liveChip(); liveDrain();
     if (tab === "objectives" && sub === "accuse") { history.replaceState(null, "", `#/${id}/objectives`); if (n < t && isAccuse(n)) openAccuse(n); }
     if (liveCode) { history.replaceState(null, "", `#/${id}/briefing`); openSync(); liveJoinUI(liveCode); }
     else if (syncCode) openSync(syncCode);
@@ -708,6 +711,8 @@
   }
   function fallbackCopy(t, done) { const ta = $("#sync-out"); ta.value = t; ta.select(); try { document.execCommand("copy"); done(); } catch { flash("Select the code and copy it manually."); } }
   function openSync(incoming) {
+    $("#sync-swap").hidden = !cur; $("#sync-swap").open = !!incoming;
+    if (!cur) { $("#sync").hidden = false; document.body.classList.add("noscroll"); modalOpen($("#sync")); liveBox(); return; }
     const code = makeCode(), url = location.origin + location.pathname + `#/${cur.c.id}/sync/${code}`;
     $("#sync-out").value = code; $("#sync-in").value = incoming ? "DD1." + String(incoming).replace(/^DD1\./, "") : ""; $("#sync-msg").textContent = incoming ? "Your partner sent you progress. Merge it?" : ""; $("#sync-msg").className = "msg";
     $("#sync-copy").onclick = () => copyText(code, "Code copied. Send it to your partner.");
@@ -730,9 +735,11 @@
   }
   $("#sync").addEventListener("click", (e) => { if (e.target.closest("[data-sclose]")) closeSync(); });
 
-  // ---------- live play: a shared room on Firebase ----------
-  // Each player writes their own progress code to the room; each merges the other's.
-  // Merging only ever adds, so the two always end up with the same case state.
+  // ---------- live play: one shared room on Firebase, for every case ----------
+  // rooms/CODE/players/UID = { role, c: the case that player has open ("" in the archive), at }
+  // rooms/CODE/p/CASE/UID  = { code, who, at }: each player's progress code, per case.
+  // Whichever case you open, you merge your partner's code for it. Merging only ever adds,
+  // so the two always end up with the same state in every case.
   const FB = {
     apiKey: "AIzaSyCVETGplZ7Atd04G859ag8YAz-YoUSR3vc",
     authDomain: "detective-duo-b4485.firebaseapp.com",
@@ -741,7 +748,7 @@
     appId: "1:1073000581799:web:80257ea5500a638bb3e982",
   };
   const FBV = "12.6.0", ROOM_ABC = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  let fb = null, fbLoading = null, live = null, liveTimer = 0, liveQueue = Promise.resolve();
+  let fb = null, fbLoading = null, live = null, liveTimer = 0, liveQueue = Promise.resolve(), liveResumed = false;
   function fbInit() {
     if (fb) return Promise.resolve(fb);
     if (!FB.databaseURL) return Promise.reject(new Error("Live play isn't switched on yet."));
@@ -755,17 +762,20 @@
   }
   const roomRef = (path) => fb.D.ref(fb.db, `rooms/${live ? live.code : ""}${path || ""}`);
   const partner = () => live && Object.values(live.others)[0];
+  const caseName = (id) => cases.find((x) => x.id === id)?.title || "another case";
+  const pWho = (p) => (p && (p.role === "A" || p.role === "B") ? `Detective ${p.role}` : "Your partner");
+  const inviteUrl = () => location.origin + location.pathname + `#/live/${live.code}`;
+  const liveSave = () => localStorage.setItem("dd:live", JSON.stringify({ code: live.code, role: live.role }));
   async function liveStart() {
     const { D, db } = await fbInit();
     let code = "";
     for (let k = 0; k < 6; k++) {
       code = Array.from(crypto.getRandomValues(new Uint8Array(4)), (b) => ROOM_ABC[b % ROOM_ABC.length]).join("");
-      if (!(await D.get(D.ref(db, `rooms/${code}/c`))).exists()) break;
+      if (!(await D.get(D.ref(db, `rooms/${code}`))).exists()) break;
     }
-    if (role() === "solo") { cur.st.s.role = "A"; }
-    cur.st.s.modeSet = true; cur.st.save();
-    await D.set(D.ref(db, `rooms/${code}/c`), cur.c.id);
-    await liveEnter(code); route(true);
+    await D.set(D.ref(db, `rooms/${code}/c`), "*");
+    await liveEnter(code, role() === "B" ? "B" : "A");
+    route(true);
   }
   async function liveJoin(raw) {
     const code = String(raw || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
@@ -773,70 +783,88 @@
     const { D, db, uid } = await fbInit();
     const snap = await D.get(D.ref(db, `rooms/${code}`));
     if (!snap.exists()) throw new Error("No room with that code. Check it with your partner.");
-    const r = snap.val();
-    if (r.c !== cur.c.id) { const other = cases.find((x) => x.id === r.c); throw new Error(`That room is playing ${other ? `"${other.title}"` : "a different case"}. Open that case first.`); }
-    const theirs = Object.entries(r.players || {}).filter(([u]) => u !== uid).map(([, p]) => p.role)[0];
-    if (theirs === "A" || theirs === "B") cur.st.s.role = theirs === "A" ? "B" : "A";
-    else if (role() === "solo") cur.st.s.role = "B";
-    cur.st.s.modeSet = true; cur.st.save();
-    await liveEnter(code); route(true);
+    const them = Object.entries(snap.val().players || {}).filter(([u]) => u !== uid).map(([, p]) => p)[0];
+    const mine = them && (them.role === "A" || them.role === "B") ? (them.role === "A" ? "B" : "A") : role() === "A" ? "A" : "B";
+    await liveEnter(code, mine);
+    // joining from the archive: follow your partner into the case they have open
+    if (!cur && them?.c && cases.some((x) => x.id === them.c)) { closeSync(); location.hash = `#/${them.c}`; }
+    else route(true);
   }
-  async function liveEnter(code) {
+  async function liveEnter(code, myRole) {
     const { D, uid } = fb;
     liveOff(false);
-    live = { code, caseId: cur.c.id, others: {}, seen: {}, pending: {}, sent: "", offs: [] };
-    localStorage.setItem("dd:live", JSON.stringify({ code, c: cur.c.id }));
+    live = { code, role: myRole, others: {}, seen: {}, pending: {}, sent: {}, offs: [] };
+    liveSave();
     const me = roomRef(`/players/${uid}`);
-    await D.set(me, { role: role(), at: D.serverTimestamp() });
+    await D.set(me, { role: myRole, c: cur ? cur.c.id : "", at: D.serverTimestamp() });
     D.onDisconnect(me).remove();
     live.offs.push(D.onValue(roomRef("/players"), (snap) => {
       if (!live) return;
       const before = partner(), all = snap.val() || {};
       live.others = Object.fromEntries(Object.entries(all).filter(([u]) => u !== uid));
       const now = partner();
-      if (now && !before) { sfx("ding"); flash(`Detective ${now.role} joined the room`); }
+      if (now && !before) { sfx("ding"); flash(`${pWho(now)} joined the room${now.c ? ` (on "${caseName(now.c)}")` : ""}`); }
       else if (!now && before) flash("Your partner left the room");
-      liveChip(); liveBox();
+      else if (now && before && now.c !== before.c && now.c && (!cur || cur.c.id !== now.c)) flash(`${pWho(now)} opened "${caseName(now.c)}"`);
+      liveChip(); liveBox(); liveHome();
     }));
     live.offs.push(D.onValue(roomRef("/p"), (snap) => {
       if (!live) return;
-      for (const [u, v] of Object.entries(snap.val() || {})) {
-        if (u === uid || !v || !v.code || live.seen[u] === v.code) continue;
-        live.seen[u] = v.code; live.pending[u] = v;
+      for (const [cid, byUser] of Object.entries(snap.val() || {})) {
+        for (const [u, v] of Object.entries(byUser || {})) {
+          const k = cid + "|" + u;
+          if (u === uid || !v || !v.code || live.seen[k] === v.code) continue;
+          live.seen[k] = v.code; (live.pending[cid] ||= {})[u] = v;
+        }
       }
       liveDrain();
     }));
-    livePush(); liveChip(); liveBox();
+    livePush(); liveChip(); liveBox(); liveHome();
   }
   function liveOff(forget) {
     if (live) {
       live.offs.forEach((f) => f());
       if (fb) {
         const me = roomRef(`/players/${fb.uid}`), room = roomRef(), alone = !partner();
-        fb.D.onDisconnect(me).cancel(); fb.D.remove(forget && alone ? room : me).catch(() => {});
+        // last one out: drop your own entry first, then the room (the rules only let an empty room be deleted)
+        fb.D.onDisconnect(me).cancel();
+        fb.D.remove(me).then(() => forget && alone && fb.D.remove(room)).catch(() => {});
       }
     }
     live = null; clearTimeout(liveTimer);
     if (forget) localStorage.removeItem("dd:live");
-    liveChip(); liveBox();
+    liveChip(); liveBox(); liveHome();
+  }
+  // a case was just opened: in a room you keep the same detective letter in every case
+  function liveCase() {
+    if (!live || !cur) return;
+    const s = cur.st.s;
+    if (s.role !== live.role || !s.modeSet) { s.role = live.role; s.modeSet = true; cur.st.save(); }
+    livePush();
   }
   function liveDirty(caseId) {
-    if (!live || live.caseId !== caseId || !cur || cur.c.id !== caseId) return;
+    if (!live || !cur || cur.c.id !== caseId) return;
     clearTimeout(liveTimer); liveTimer = setTimeout(livePush, 350);
   }
   function livePush() {
-    if (!live || !fb || !cur || cur.c.id !== live.caseId) return;
-    const code = makeCode(), { D, uid } = fb;
-    D.update(roomRef(`/players/${uid}`), { role: role() }).catch(() => {});
-    if (code === live.sent) return;
-    live.sent = code;
-    D.set(roomRef(`/p/${uid}`), { code, who: role(), at: D.serverTimestamp() }).catch((e) => console.warn("live push:", e));
+    if (!live || !fb) return;
+    const { D, uid } = fb;
+    // switching letter from a case header while in a room switches it for the whole room
+    if (cur && (role() === "A" || role() === "B") && role() !== live.role) { live.role = role(); liveSave(); }
+    D.update(roomRef(`/players/${uid}`), { role: live.role, c: cur ? cur.c.id : "" }).catch(() => {});
+    if (!cur) return;
+    const cid = cur.c.id, code = makeCode();
+    if (code === live.sent[cid]) return;
+    live.sent[cid] = code;
+    D.set(roomRef(`/p/${cid}/${uid}`), { code, who: live.role, at: D.serverTimestamp() }).catch((e) => console.warn("live push:", e));
   }
   function liveDrain() {
-    if (!live || !cur || cur.c.id !== live.caseId) return;
-    const items = Object.values(live.pending); live.pending = {};
-    for (const v of items) liveQueue = liveQueue.then(async () => {
-      if (!live || cur.c.id !== live.caseId) return;
+    if (!live || !cur) return;
+    const cid = cur.c.id, items = Object.entries(live.pending[cid] || {});
+    delete live.pending[cid];
+    for (const [u, v] of items) liveQueue = liveQueue.then(async () => {
+      if (!live) return;
+      if (!cur || cur.c.id !== cid) { (live.pending[cid] ||= {})[u] ||= v; return; } // left the case: merge next time it opens
       let got;
       const clr0 = JSON.stringify(cur.st.s.cleared);
       try { got = await mergeCode(v.code); } catch (e) { console.warn("live merge:", e); return; }
@@ -852,24 +880,36 @@
   function liveChip() {
     const prog = $(".casehead .progress");
     $("#livechip")?.remove();
-    if (!prog || !live || !cur || live.caseId !== cur.c.id) return;
+    if (!prog || !live) return;
     const p = partner();
     prog.insertAdjacentHTML("beforeend", `<button type="button" class="livechip ${p ? "on" : ""}" id="livechip" aria-label="Live room ${live.code}. ${p ? "Partner connected" : "Waiting for partner"}"><i aria-hidden="true"></i>Live<span class="l-long"> · ${live.code}</span></button>`);
     $("#livechip").onclick = () => openSync();
   }
+  // the room strip on the archive page
+  function liveHome() {
+    const el = $("#homelive"); if (!el) return;
+    if (!live) { el.innerHTML = `<button type="button" class="btn small" id="home-live">${icon("share")} Play together</button>`; $("#home-live").onclick = () => openSync(); return; }
+    const p = partner();
+    el.innerHTML = `<button type="button" class="livechip ${p ? "on" : ""}" id="home-chip"><i aria-hidden="true"></i>Live · ${live.code}</button>
+      <span class="homelive-t">${!p ? "Waiting for your partner" : p.c ? `${pWho(p)} is on <a href="#/${esc(p.c)}">${esc(caseName(p.c))} →</a>` : `${pWho(p)} is in the archive`}</span>`;
+    $("#home-chip").onclick = () => openSync();
+  }
   function liveBox() {
     const box = $("#live-box"); if (!box || $("#sync").hidden) return;
-    if (live && cur && live.caseId === cur.c.id) {
-      const p = partner(), clash = p && p.role === role();
-      box.innerHTML = `<div class="live-on"><p class="live-h"><i class="dot ${p ? "on" : ""}" aria-hidden="true"></i>Live room <b class="roomcode">${live.code}</b></p>
-        <p class="meta">${p ? `Detective ${esc(p.role || "?")} is connected. New files, cracked lies and board links show up for both of you as soon as either of you finds them.` : "Waiting for your partner. They open this case, tap <b>Play together</b> and enter the code, or just open your invite link."}</p>
-        ${clash ? `<p class="msg err">You're both Detective ${role()}. One of you should switch from the header.</p>` : ""}
-        <div class="row"><button class="btn small gold" id="live-copy">Copy invite link</button><button class="btn small" id="live-leave">Leave room</button></div></div>`;
-      $("#live-copy").onclick = () => copyText(location.origin + location.pathname + `#/${cur.c.id}/live/${live.code}`, "Invite link copied. Send it to your partner.");
+    if (live) {
+      const p = partner(), clash = p && p.role === live.role, away = p && p.c && (!cur || cur.c.id !== p.c);
+      const where = !p ? "" : p.c ? (cur && cur.c.id === p.c ? " You're on the same case." : ` They're on <b>${esc(caseName(p.c))}</b>.`) : " They're in the archive.";
+      box.innerHTML = `<div class="live-on"><p class="live-h"><i class="dot ${p ? "on" : ""}" aria-hidden="true"></i>Room <b class="roomcode">${live.code}</b><span class="live-me">You: Detective ${live.role}</span></p>
+        <p class="meta">${p ? `${pWho(p)} is connected.${where} The room covers every case, so progress syncs in whichever one you open.` : "Waiting for your partner. They tap <b>Play together</b> and enter the code, or open your invite link. The room covers every case."}</p>
+        ${clash ? `<p class="msg err">You're both Detective ${live.role}. One of you should switch from a case header.</p>` : ""}
+        <div class="live-row">${away ? `<a class="btn small gold" href="#/${esc(p.c)}" id="live-go">Go to ${esc(caseName(p.c))}</a>` : ""}<button class="btn small ${away ? "" : "gold"}" id="live-copy">Copy invite link</button><button class="btn small" id="live-leave">Leave room</button></div></div>`;
+      if ($("#live-go")) $("#live-go").onclick = () => closeSync();
+      $("#live-copy").onclick = () => copyText(inviteUrl(), "Invite link copied. Send it to your partner.");
       $("#live-leave").onclick = () => { liveOff(true); flash("You left the live room"); };
     } else {
-      box.innerHTML = `<p class="meta">Play live on two devices: new files, cracked lies and board links appear for both of you the moment either of you finds them.</p>
+      box.innerHTML = `<p class="meta">Play live on two devices. One room covers every case: new files, cracked lies and board links appear for both of you the moment either of you finds them.</p>
         <div class="live-acts"><button class="btn small gold" id="live-start">Start a live room</button>
+        <span class="live-or" aria-hidden="true">or</span>
         <form class="live-join" id="live-join"><input id="live-code" maxlength="6" placeholder="ROOM CODE" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Room code"><button class="btn small" type="submit">Join</button></form></div>
         <p class="msg" id="live-msg" aria-live="polite"></p>`;
       const msg = (t, err) => { const m = $("#live-msg"); if (m) { m.textContent = t; m.className = "msg" + (err ? " err" : ""); } };
@@ -884,9 +924,14 @@
     catch (e) { const m2 = $("#live-msg"); if (m2) { m2.textContent = e.message; m2.className = "msg err"; } else flash(e.message); }
   }
   async function liveResume() {
+    if (liveResumed) return; liveResumed = true;
     let saved = null; try { saved = JSON.parse(localStorage.getItem("dd:live") || "null"); } catch { /* ignore */ }
-    if (!saved || live || !cur || cur.c.id !== saved.c || !FB.databaseURL) return;
-    try { await fbInit(); if (!live && cur.c.id === saved.c) await liveEnter(saved.code); } catch (e) { console.warn("live resume:", e); }
+    if (!saved?.code || live || !FB.databaseURL) return;
+    try {
+      const { D, db } = await fbInit();
+      if (!(await D.get(D.ref(db, `rooms/${saved.code}`))).exists()) { localStorage.removeItem("dd:live"); return; }
+      if (!live) { await liveEnter(saved.code, saved.role === "B" ? "B" : "A"); if (cur) route(true); }
+    } catch (e) { console.warn("live resume:", e); }
   }
 
   // ---------- document reader ----------
@@ -1161,6 +1206,8 @@
   // ---------- router ----------
   function route(keepScroll) {
     const [, id, tab, sub] = location.hash.split("/");
+    liveResume();
+    if (id === "live") { history.replaceState(null, "", "#/"); home(); openSync(); if (tab) liveJoinUI(tab); return; }
     if (!id) return home();
     caseView(id, tab, sub, keepScroll === true);
   }
