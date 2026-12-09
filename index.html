@@ -3,35 +3,21 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Cold Case Files</title>
+<meta name="theme-color" content="#16120f">
+<title>Detective Duo · Cold Case Files</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header>
-  <div class="stamp">COLD CASE</div>
-  <h1 id="title"></h1>
-  <p id="tagline"></p>
-  <nav id="tabs">
-    <button data-tab="briefing" class="on">Briefing</button>
-    <button data-tab="evidence">Evidence</button>
-    <button data-tab="suspects">Suspects</button>
-    <button data-tab="objectives">Objectives</button>
-    <button data-tab="notes">Notebook</button>
-  </nav>
-</header>
-<main>
-  <section id="briefing" class="tab on"></section>
-  <section id="evidence" class="tab"></section>
-  <section id="suspects" class="tab"></section>
-  <section id="objectives" class="tab"></section>
-  <section id="notes" class="tab">
-    <h2>Detective's Notebook</h2>
-    <p class="dim">Saved on this device. Type whatever theories you want.</p>
-    <textarea id="notebook" placeholder="Who lied? Who's missing? What doesn't add up?"></textarea>
-  </section>
-</main>
-<footer><button id="reset" class="link">Reset progress</button></footer>
-<script src="cases/saltmere.js"></script>
+<div id="app"><p class="loading">Opening the archive…</p></div>
+<div id="reader" class="reader" hidden>
+  <div class="reader-bg" data-close></div>
+  <div class="reader-box" role="dialog" aria-modal="true" aria-label="Document">
+    <button class="reader-x" data-close aria-label="Close">✕</button>
+    <div id="reader-doc"></div>
+    <div class="reader-nav"><button id="prev">← Previous</button><button id="next">Next →</button></div>
+  </div>
+</div>
+<script src="cases/manifest.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
