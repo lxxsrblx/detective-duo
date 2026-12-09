@@ -7,6 +7,8 @@ Cold case files for two. Static site, hosted on GitHub Pages. No server, no acco
 1. Copy `cases-src/pell-island-1994.mjs` to `cases-src/<new-id>.mjs` and rewrite it:
    - `objectives`: each has a question, a hint, and the accepted `answers` (any spelling/punctuation works; matching ignores case and symbols).
    - `docs`: no `stage` = visible from the start. `stage: N` = unlocked when objective N is solved.
+   - `suspects[].talk`: interview questions `{id, q, a, stage?, needs?, lie?}`. Add `lie: {proof: ["Doc title", ...], crack: "..."}` to make the answer a lie that breaks when the player presents one of the proof documents. `stage` = unlocked after that objective (must be >= the proof docs' stage). `needs` = only offered after another lie (by id) is cracked. `intro` and `deflect` give the suspect flavour.
+   - `links`: evidence-board connections `{a, b, text}`, where each side is `"d:<doc title>"` or `"s:<suspect name>"`. They unlock automatically once both ends exist.
    - `kind` picks the paper style: `report transcript diary letter memo ledger log form list map news`. Bodies are HTML.
 2. `node tools/build.mjs`: encrypts each stage with the previous answer and writes `cases/<new-id>.js` plus `cases/manifest.js`.
 3. Commit the `cases/` output and push to `main`. The Pages workflow deploys it.

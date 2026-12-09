@@ -26,27 +26,70 @@ async function seal(key, data) {
   return { iv: b64(iv), ct: b64(ct) };
 }
 
+const sha = async (t) => Buffer.from(new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(norm(t))))).toString("hex");
+
 async function buildCase(src) {
+  const n = src.objectives.length;
+  const fail = (m) => { throw new Error(`${src.id}: ${m}`); };
+  // ---- validate docs
+  const stageOf = new Map();
+  for (const d of src.docs) { if (stageOf.has(d.title)) fail(`duplicate doc title "${d.title}"`); stageOf.set(d.title, d.stage || 0); }
+  if (src.docs.some((d) => d.stage > n)) fail("doc stage beyond last objective");
+  const suspectIdx = new Map(src.suspects.map((s, i) => [s.name, i]));
+  const refStage = (ref) => {
+    const [t, v] = [ref.slice(0, 2), ref.slice(2)];
+    if (t === "d:") { if (!stageOf.has(v)) fail(`link/proof refers to unknown doc "${v}"`); return stageOf.get(v); }
+    if (t === "s:") { if (!suspectIdx.has(v)) fail(`link refers to unknown suspect "${v}"`); return 0; }
+    fail(`bad ref "${ref}"`);
+  };
+
+  // ---- talk items: split by stage, hash the proofs
+  const talk0 = src.suspects.map(() => []);
+  const talkStaged = Array.from({ length: n + 1 }, () => []);
+  for (const [si, s] of src.suspects.entries()) {
+    const ids = new Set();
+    for (const it of s.talk || []) {
+      if (!it.id || ids.has(it.id)) fail(`suspect ${s.name}: missing/duplicate talk id "${it.id}"`);
+      ids.add(it.id);
+      const stage = it.stage || 0;
+      const out = { id: it.id, q: it.q, a: it.a };
+      if (it.needs) { if (!(s.talk || []).some((x) => x.id === it.needs)) fail(`${s.name}/${it.id}: needs unknown "${it.needs}"`); out.needs = it.needs; }
+      if (it.lie) {
+        for (const t of it.lie.proof) if (!stageOf.has(t)) fail(`${s.name}/${it.id}: unknown proof doc "${t}"`);
+        const latest = Math.max(...it.lie.proof.map((t) => stageOf.get(t)));
+        if (latest > stage) fail(`${s.name}/${it.id}: proof doc is stage ${latest}, item only stage ${stage}`);
+        out.lie = { proof: await Promise.all(it.lie.proof.map(sha)), crack: it.lie.crack };
+      }
+      if (stage === 0) talk0[si].push(out); else talkStaged[stage].push({ s: si, ...out });
+    }
+  }
+  // ---- links: stage = when both ends exist
+  const links0 = []; const linksStaged = Array.from({ length: n + 1 }, () => []);
+  for (const l of src.links || []) {
+    const stage = Math.max(refStage(l.a), refStage(l.b));
+    (stage === 0 ? links0 : linksStaged[stage]).push({ a: l.a, b: l.b, text: l.text });
+  }
+
   const out = {
     id: src.id, title: src.title, tagline: src.tagline, difficulty: src.difficulty,
-    briefing: src.briefing, suspects: src.suspects, docs0: src.docs.filter((d) => !d.stage),
+    briefing: src.briefing,
+    suspects: src.suspects.map((s, i) => ({ name: s.name, role: s.role, note: s.note, intro: s.intro, deflect: s.deflect, talk: talk0[i] })),
+    links0, docs0: src.docs.filter((d) => !d.stage),
     objectives: [], stages: [],
   };
-  const n = src.objectives.length;
   for (let i = 0; i < n; i++) {
     const o = src.objectives[i];
-    if (!o.answers?.length) throw new Error(`${src.id}: objective ${i + 1} has no answers`);
+    if (!o.answers?.length) fail(`objective ${i + 1} has no answers`);
     const salt = crypto.getRandomValues(new Uint8Array(16));
     const raw = crypto.getRandomValues(new Uint8Array(32));
     const wraps = [];
     for (const a of o.answers) wraps.push(await seal(await deriveKey(norm(a), salt, ["encrypt"]), raw));
     out.objectives.push({ q: o.q, placeholder: o.placeholder, hint: o.hint, salt: b64(salt), wraps });
-    const payload = { msg: o.message || "", docs: src.docs.filter((d) => d.stage === i + 1), epilogue: i === n - 1 ? src.epilogue : undefined };
+    const payload = { msg: o.message || "", docs: src.docs.filter((d) => d.stage === i + 1), talks: talkStaged[i + 1], links: linksStaged[i + 1], epilogue: i === n - 1 ? src.epilogue : undefined };
     const stageKey = await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt"]);
     out.stages.push(await seal(stageKey, enc.encode(JSON.stringify(payload))));
   }
-  const bad = src.docs.filter((d) => d.stage > n);
-  if (bad.length) throw new Error(`${src.id}: docs with stage beyond last objective: ${bad.map((d) => d.title)}`);
+  console.log(`  ${src.docs.length} docs, ${src.suspects.reduce((a, s) => a + (s.talk || []).length, 0)} talk items, ${(src.links || []).length} board links`);
   return out;
 }
 

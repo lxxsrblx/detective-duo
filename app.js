@@ -7,6 +7,8 @@
   const b64d = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
   const b64e = (u) => btoa(String.fromCharCode(...u));
   const norm = (s) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
   const GROUPS = { report: "Reports", transcript: "Statements", diary: "Personal", letter: "Personal", memo: "Personal", ledger: "Records", log: "Records", form: "Records", list: "Records", map: "Records", news: "Press" };
   const ICON = { report: "📋", transcript: "🎙️", diary: "📓", letter: "✉️", memo: "⚖️", ledger: "📒", log: "🕒", form: "🗂️", list: "📃", map: "🗺️", news: "📰" };
@@ -27,17 +29,22 @@
     const k = await crypto.subtle.importKey("raw", b64d(keyB64), "AES-GCM", false, ["decrypt"]);
     return JSON.parse(dec.decode(await gcm(k, c.stages[i])));
   }
+  async function sha(title) {
+    const h = await crypto.subtle.digest("SHA-256", enc.encode(norm(title)));
+    return [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, "0")).join("");
+  }
 
   // ---------- state ----------
   const cases = [];
   const store = (c) => {
     const K = "dd:" + c.id;
-    const s = Object.assign({ keys: [], notes: "", read: {}, cleared: {}, hinted: {} }, JSON.parse(localStorage.getItem(K) || "{}"));
+    const base = { keys: [], read: {}, cleared: {}, hinted: {}, hintsUsed: {}, talk: {}, board: { pins: {}, links: [] }, stats: { wrong: 0 } };
+    const s = Object.assign(base, JSON.parse(localStorage.getItem(K) || "{}"));
     return { s, save: () => localStorage.setItem(K, JSON.stringify(s)), K };
   };
   const solvedCount = (c) => { const { s } = store(c); let n = 0; while (s.keys[n]) n++; return n; };
 
-  let cur = null; // {c, st, payloads, docs}
+  let cur = null; // { c, st, payloads, docs, talks, links }
   async function load(c) {
     const st = store(c);
     const payloads = [];
@@ -45,18 +52,22 @@
       try { payloads[i] = await readStage(c, i, st.s.keys[i]); } catch { st.s.keys.length = i; break; }
     }
     cur = { c, st, payloads };
-    cur.docs = buildDocs();
+    rebuild();
   }
-  function buildDocs() {
+  function rebuild() {
     const { c, payloads } = cur;
-    const docs = c.docs0.map((d, n) => ({ ...d, stage: 0, id: `0-${n}` }));
-    payloads.forEach((p, i) => p.docs.forEach((d, n) => docs.push({ ...d, stage: i + 1, id: `${i + 1}-${n}` })));
-    return docs;
+    cur.docs = c.docs0.map((d, n) => ({ ...d, stage: 0, id: `0-${n}` }));
+    payloads.forEach((p, i) => p.docs.forEach((d, n) => cur.docs.push({ ...d, stage: i + 1, id: `${i + 1}-${n}` })));
+    cur.talks = c.suspects.map((s) => [...(s.talk || [])]);
+    cur.links = [...c.links0];
+    payloads.forEach((p) => { (p.talks || []).forEach((t) => cur.talks[t.s].push(t)); cur.links.push(...(p.links || [])); });
   }
+  const talkState = (si) => cur.st.s.talk[si] || (cur.st.s.talk[si] = { log: [], asked: {}, cracked: {} });
+  const askable = (si) => { const T = talkState(si); return cur.talks[si].filter((it) => !T.asked[it.id] && (!it.needs || T.cracked[it.needs])); };
 
   // ---------- views ----------
   const app = $("#app");
-  function stars(n) { return "★".repeat(n) + "☆".repeat(5 - n); }
+  const stars = (n) => "★".repeat(n) + "☆".repeat(5 - n);
 
   function home() {
     document.title = "Detective Duo · Cold Case Files";
@@ -76,34 +87,47 @@
       `<div class="folder empty"><h3>More coming…</h3><p class="meta">The next file is still being dug out of storage.</p></div></div></main>`;
   }
 
-  async function caseView(id, tab, keepScroll) {
+  const TABS = ["briefing", "evidence", "suspects", "talk", "board", "objectives"];
+  async function caseView(id, tab, sub, keepScroll) {
     const c = cases.find((x) => x.id === id);
     if (!c) return (location.hash = "#/");
     if (!cur || cur.c.id !== id) await load(c);
     document.title = c.title + " · Detective Duo";
     const { st } = cur;
     const n = solvedCount(c), t = c.objectives.length, closed = n === t;
-    tab = ["briefing", "evidence", "suspects", "objectives", "notes"].includes(tab) ? tab : "briefing";
+    tab = TABS.includes(tab) ? tab : "briefing";
     const unread = cur.docs.filter((d) => !st.s.read[d.id]).length;
+    const newQs = c.suspects.reduce((a, _, i) => a + askable(i).length, 0);
+    const pip = (k) => (k ? ` <b class="pip">${k}</b>` : "");
+    const shownTab = tab === "talk" ? "suspects" : tab;
     app.innerHTML = `
       <header class="casehead"><a class="back" href="#/">← Archive</a>
         <h1>${esc(c.title)}</h1><p class="meta">${esc(c.tagline)}</p>
         <div class="bar big"><i style="width:${(n / t) * 100}%"></i></div>
         <p class="meta">${closed ? "CASE CLOSED" : `${n} of ${t} objectives solved`}</p>
-        <nav class="tabs">${[["briefing", "Briefing"], ["evidence", `Evidence${unread ? ` <b class="pip">${unread}</b>` : ""}`], ["suspects", "Suspects"], ["objectives", "Objectives"], ["notes", "Notebook"]]
-          .map(([k, l]) => `<a href="#/${id}/${k}" class="${k === tab ? "on" : ""}">${l}</a>`).join("")}</nav></header>
-      <main class="wrap" id="pane"></main>
+        <nav class="tabs">${[["briefing", "Briefing"], ["evidence", "Evidence" + pip(unread)], ["suspects", "Suspects" + pip(newQs)], ["board", "Board"], ["objectives", "Objectives"]]
+          .map(([k, l]) => `<a href="#/${id}/${k}" class="${k === shownTab ? "on" : ""}">${l}</a>`).join("")}</nav></header>
+      <main class="wrap ${tab === "board" ? "wide" : ""}" id="pane"></main>
       <footer><button class="link" id="reset">Reset this case</button></footer>`;
-    $("#reset").onclick = () => { if (confirm("Wipe ALL progress and notes for this case on this device?")) { localStorage.removeItem(st.K); cur = null; caseView(id, "briefing"); } };
-    ({ briefing, evidence, suspects, objectives, notes }[tab])($("#pane"));
+    $("#reset").onclick = () => { if (confirm("Wipe ALL progress for this case on this device?")) { localStorage.removeItem(st.K); cur = null; caseView(id, "briefing"); } };
+    const pane = $("#pane");
+    ({ briefing, evidence, suspects, board, objectives }[tab] || ((p) => talkView(p, +sub)))(pane);
     if (!keepScroll) scrollTo(0, 0);
   }
 
   function briefing(p) {
-    const { c, payloads } = cur;
+    const { c, payloads, st } = cur;
     const last = payloads[c.objectives.length - 1];
+    let stats = "";
+    if (last) {
+      const lies = cur.talks.flat().filter((it) => it.lie).length;
+      const cracked = Object.values(st.s.talk).reduce((a, T) => a + Object.keys(T.cracked).length, 0);
+      const hints = Object.values(st.s.hintsUsed).filter(Boolean).length, wrong = st.s.stats.wrong;
+      const rank = hints === 0 && wrong <= 3 ? "Inspector" : hints <= 3 && wrong <= 8 ? "Detective" : "Rookie Sleuth";
+      stats = `<div class="rank"><b>Rank: ${rank}</b><span>Lies cracked ${cracked}/${lies}</span><span>Connections ${st.s.board.links.length}/${cur.links.length}</span><span>Hints used ${hints}</span><span>Bad bluffs ${wrong}</span></div>`;
+    }
     p.innerHTML = `<h2 class="sect">The Case</h2><div class="prose">${c.briefing}</div>` +
-      (last ? `<div class="closed-box"><h2>Case Closed</h2>${last.epilogue}</div>` : `<p><a class="btn" href="#/${c.id}/evidence">Open the evidence box →</a></p>`);
+      (last ? `<div class="closed-box"><h2>Case Closed</h2>${last.epilogue}${stats}</div>` : `<p><a class="btn" href="#/${c.id}/evidence">Open the evidence box →</a></p>`);
   }
 
   let filter = "All", query = "";
@@ -129,15 +153,173 @@
     $("#files").onclick = (e) => { const f = e.target.closest(".file"); if (f) openDoc(f.dataset.id); };
   }
 
+  // ---------- suspects hub ----------
   function suspects(p) {
     const { c, st } = cur;
-    p.innerHTML = `<h2 class="sect">Suspects &amp; Persons of Interest</h2>
-      <p class="meta">Tap <b>Rule out</b> when you're confident someone is cleared. It's only a note to yourselves.</p><div class="cards">` +
-      c.suspects.map((s, i) => `<div class="card ${st.s.cleared[i] ? "out" : ""}"><h3>${esc(s.name)}</h3><p class="meta">${esc(s.role)}</p><p>${esc(s.note)}</p>
-        <button class="btn small" data-i="${i}">${st.s.cleared[i] ? "Put back on the board" : "Rule out"}</button></div>`).join("") + `</div>`;
-    p.onclick = (e) => { const b = e.target.closest("[data-i]"); if (!b) return; st.s.cleared[b.dataset.i] = !st.s.cleared[b.dataset.i]; st.save(); suspects(p); };
+    p.innerHTML = `<h2 class="sect">Suspects &amp; Interviews</h2>
+      <p class="meta">Question them, and when they lie, <b>present evidence</b> to break them. New questions appear as the case opens up.</p><div class="cards">` +
+      c.suspects.map((s, i) => {
+        const T = talkState(i), q = askable(i).length;
+        const lies = cur.talks[i].filter((it) => it.lie), done = lies.filter((it) => T.cracked[it.id]).length;
+        return `<div class="card ${st.s.cleared[i] ? "out" : ""}"><h3>${esc(s.name)}</h3><p class="meta">${esc(s.role)}</p><p>${esc(s.note)}</p>
+          <p class="meta">${q ? `<b class="pip">${q}</b> new question${q > 1 ? "s" : ""}` : "No new questions"}${lies.length ? ` · ${done}/${lies.length} lies cracked` : ""}</p>
+          <div class="row"><a class="btn small gold" href="#/${c.id}/talk/${i}">Interview</a>
+          <button class="btn small" data-i="${i}">${st.s.cleared[i] ? "Put back" : "Rule out"}</button></div></div>`;
+      }).join("") + `</div>`;
+    p.onclick = (e) => { const b = e.target.closest("button[data-i]"); if (!b) return; st.s.cleared[b.dataset.i] = !st.s.cleared[b.dataset.i]; st.save(); suspects(p); };
   }
 
+  // ---------- interview ----------
+  let busy = false;
+  function talkView(p, si) {
+    const { c, st } = cur;
+    const S = c.suspects[si];
+    if (!S) return (location.hash = `#/${c.id}/suspects`);
+    const T = talkState(si);
+    if (!T.log.length) { T.log.push({ t: "n", text: S.intro }); st.save(); }
+    const bubble = (m) => {
+      if (m.t === "n") return `<p class="narr">${esc(m.text)}</p>`;
+      if (m.t === "q") return `<div class="msg me">${esc(m.text)}</div>`;
+      if (m.t === "p") return `<div class="msg me ev">📎 You present: <b>${esc(m.text)}</b></div>`;
+      if (m.t === "c") return `<div class="msg them crack"><span class="tag">BREAKTHROUGH</span>${esc(m.text)}</div>`;
+      return `<div class="msg them">${esc(m.text)}</div>`;
+    };
+    const qs = askable(si);
+    p.innerHTML = `<a class="back" href="#/${c.id}/suspects">← All suspects</a>
+      <h2 class="sect">${esc(S.name)} <span class="meta">${esc(S.role)}</span></h2>
+      <div class="chat" id="chat">${T.log.map(bubble).join("")}</div>
+      <div class="ask">
+        <h4>Ask about…</h4>
+        <div class="qs">${qs.length ? qs.map((it) => `<button class="qbtn" data-id="${it.id}">${esc(it.q)}</button>`).join("") : '<p class="meta">Nothing new to ask yet. Solve more objectives, or present evidence.</p>'}</div>
+        <button class="btn present" id="present">📎 Present evidence</button>
+      </div>`;
+    const chat = $("#chat"); const bottom = () => chat.lastElementChild?.scrollIntoView({ block: "nearest" });
+    bottom();
+    const type = async () => { chat.insertAdjacentHTML("beforeend", '<div class="msg them typing"><i></i><i></i><i></i></div>'); bottom(); await sleep(650); $(".typing", chat)?.remove(); };
+    const lock = (v) => { busy = v; p.querySelectorAll("button").forEach((b) => (b.disabled = v)); };
+
+    p.querySelector(".qs").onclick = async (e) => {
+      const b = e.target.closest(".qbtn"); if (!b || busy) return;
+      const it = cur.talks[si].find((x) => x.id === b.dataset.id);
+      lock(true); T.asked[it.id] = true;
+      T.log.push({ t: "q", text: it.q }); chat.insertAdjacentHTML("beforeend", bubble({ t: "q", text: it.q })); bottom();
+      await type(); T.log.push({ t: "a", text: it.a }); st.save(); busy = false; talkView(p, si);
+    };
+    $("#present").onclick = () => { if (!busy) openPicker(async (title) => {
+      lock(true);
+      T.log.push({ t: "p", text: title }); chat.insertAdjacentHTML("beforeend", bubble({ t: "p", text: title })); bottom();
+      await type();
+      const h = await sha(title), lies = cur.talks[si].filter((it) => it.lie);
+      const hit = lies.find((it) => T.asked[it.id] && !T.cracked[it.id] && it.lie.proof.includes(h));
+      if (hit) { T.cracked[hit.id] = true; T.log.push({ t: "c", text: hit.lie.crack }); flash("Breakthrough! They're rattled."); }
+      else if (lies.some((it) => T.cracked[it.id] && it.lie.proof.includes(h))) T.log.push({ t: "a", text: "You've already made that point." });
+      else if (lies.some((it) => !T.asked[it.id] && it.lie.proof.includes(h))) T.log.push({ t: "n", text: "They glance at it, unbothered. You haven't asked them anything yet that it contradicts. Try a few questions first." });
+      else { st.s.stats.wrong++; T.log.push({ t: "a", text: pick(S.deflect || ["That means nothing to me."]) }); }
+      st.save(); busy = false; talkView(p, si);
+    }); };
+  }
+
+  // ---------- evidence picker (for interviews) ----------
+  function openPicker(cb) {
+    const list = [...cur.docs].sort((a, b) => b.stage - a.stage);
+    $("#picker-list").innerHTML = list.map((d) => `<button class="file" data-t="${esc(d.title)}"><span class="ico">${ICON[d.kind] || "📄"}</span><span class="ft"><b>${esc(d.title)}</b><small>${KIND[d.kind] || ""} · ${d.meta}</small></span></button>`).join("");
+    $("#picker").hidden = false; document.body.classList.add("noscroll");
+    $("#picker-list").onclick = (e) => { const f = e.target.closest(".file"); if (!f) return; const t = f.dataset.t; closePicker(); cb(t); };
+  }
+  function closePicker() { $("#picker").hidden = true; document.body.classList.remove("noscroll"); }
+  $("#picker").addEventListener("click", (e) => { if (e.target.closest("[data-pclose]")) closePicker(); });
+
+  // ---------- evidence board ----------
+  function board(p) {
+    const { c, st, docs } = cur;
+    const B = st.s.board;
+    const items = [...docs.map((d) => ({ ref: "d:" + d.title, label: d.title, ico: ICON[d.kind] || "📄" })), ...c.suspects.map((s) => ({ ref: "s:" + s.name, label: s.name, ico: "👤" }))];
+    const byRef = Object.fromEntries(items.map((i) => [i.ref, i]));
+    p.innerHTML = `<h2 class="sect">Evidence Board <span class="meta"><span id="cnt"></span></span></h2>
+      <p class="meta">Pin files and suspects, drag them around, then <b>tap one pin, then another</b> to run a string between them. Real connections stay; false ones go slack.</p>
+      <div class="boardwrap"><aside class="tray" id="tray"><h4>Pin to board</h4>${items.map((i) => `<button class="trayitem" data-ref="${esc(i.ref)}"><span>${i.ico}</span>${esc(i.label)}</button>`).join("")}</aside>
+      <div class="board" id="board"><svg id="strings" aria-hidden="true"></svg></div></div>
+      <div id="found"></div>`;
+    const boardEl = $("#board"), svg = $("#strings");
+    let sel = null;
+    const W = () => boardEl.clientWidth, H = () => boardEl.clientHeight;
+    const center = (ref) => { const pos = B.pins[ref]; return pos && { x: pos.x * W(), y: pos.y * H() }; };
+    const linkOf = (x, y) => cur.links.find((l) => (l.a === x && l.b === y) || (l.a === y && l.b === x));
+    const keyOf = (l) => l.a + "|" + l.b;
+
+    function curve(a, b, cls) {
+      const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2 + Math.min(40, Math.hypot(a.x - b.x, a.y - b.y) * 0.12);
+      return `<path class="${cls}" d="M${a.x},${a.y} Q${mx},${my} ${b.x},${b.y}"/>`;
+    }
+    function strings(extra = "") {
+      svg.setAttribute("viewBox", `0 0 ${W()} ${H()}`);
+      svg.innerHTML = B.links.map((k) => { const l = cur.links.find((x) => keyOf(x) === k); if (!l) return ""; const a = center(l.a), b = center(l.b); return a && b ? curve(a, b, "str") : ""; }).join("") + extra;
+    }
+    function found() {
+      const ls = B.links.map((k) => cur.links.find((x) => keyOf(x) === k)).filter(Boolean);
+      $("#cnt").textContent = `${ls.length} connection${ls.length === 1 ? "" : "s"} found`;
+      $("#found").innerHTML = ls.length ? `<h3 class="sect small">Your findings</h3><ul class="finds">${ls.slice().reverse().map((l) => `<li><span class="pair">${byRef[l.a]?.ico || ""} ${esc(byRef[l.a]?.label || l.a)} <i>↔</i> ${byRef[l.b]?.ico || ""} ${esc(byRef[l.b]?.label || l.b)}</span><span>${esc(l.text)}</span></li>`).join("")}</ul>` : "";
+    }
+    function pinEl(ref) {
+      const it = byRef[ref]; if (!it) return;
+      let el = [...boardEl.querySelectorAll(".pin")].find((e) => e.dataset.pin === ref);
+      if (!el) {
+        el = document.createElement("div"); el.className = "pin " + (ref[0] === "s" ? "sus" : "doc"); el.dataset.pin = ref; el.tabIndex = 0;
+        el.style.setProperty("--tilt", ((ref.length * 7) % 5) - 2 + "deg");
+        el.innerHTML = `<span class="push"></span><span class="pl">${it.ico} ${esc(it.label)}</span><button class="px" aria-label="Unpin" title="Unpin">×</button>`;
+        boardEl.append(el); wire(el, ref);
+      }
+      const pos = B.pins[ref]; el.style.left = pos.x * 100 + "%"; el.style.top = pos.y * 100 + "%";
+      return el;
+    }
+    function wire(el, ref) {
+      let drag = null;
+      el.addEventListener("pointerdown", (e) => {
+        if (e.target.closest(".px")) return;
+        el.setPointerCapture(e.pointerId); drag = { sx: e.clientX, sy: e.clientY, moved: false, ox: B.pins[ref].x, oy: B.pins[ref].y };
+      });
+      el.addEventListener("pointermove", (e) => {
+        if (!drag) return;
+        const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;
+        if (!drag.moved && Math.hypot(dx, dy) < 6) return;
+        drag.moved = true; el.classList.add("drag");
+        B.pins[ref] = { x: Math.min(0.93, Math.max(0.07, drag.ox + dx / W())), y: Math.min(0.94, Math.max(0.06, drag.oy + dy / H())) };
+        pinEl(ref); strings();
+      });
+      el.addEventListener("pointerup", () => { if (!drag) return; const moved = drag.moved; drag = null; el.classList.remove("drag"); if (moved) st.save(); else pressed(ref); });
+      el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pressed(ref); } });
+      $(".px", el).onclick = () => { delete B.pins[ref]; if (sel === ref) sel = null; el.remove(); st.save(); strings(); };
+    }
+    function mark() { boardEl.querySelectorAll(".pin").forEach((e) => e.classList.toggle("sel", e.dataset.pin === sel)); }
+    function pressed(ref) {
+      if (!sel) { sel = ref; return mark(); }
+      if (sel === ref) { sel = null; return mark(); }
+      const a = sel; sel = null; mark(); attempt(a, ref);
+    }
+    function attempt(a, b) {
+      const l = linkOf(a, b);
+      if (l) {
+        const k = keyOf(l);
+        if (B.links.includes(k)) return flash("You've already strung those together.");
+        B.links.push(k); st.save(); strings(); found(); flash("Connection found!");
+      } else {
+        strings(curve(center(a), center(b), "str snap")); flash("The string goes slack. Nothing connects these. Yet.");
+        setTimeout(() => { if ($("#strings")) strings(); }, 900);
+      }
+    }
+    $("#tray").onclick = (e) => {
+      const b = e.target.closest(".trayitem"); if (!b) return;
+      const ref = b.dataset.ref;
+      if (!B.pins[ref]) { B.pins[ref] = { x: 0.12 + Math.random() * 0.76, y: 0.1 + Math.random() * 0.78 }; st.save(); }
+      const el = pinEl(ref); strings();
+      el.classList.add("ping"); setTimeout(() => el.classList.remove("ping"), 600);
+    };
+    Object.keys(B.pins).forEach((r) => (byRef[r] ? pinEl(r) : delete B.pins[r]));
+    strings(); found();
+    removeEventListener("resize", board.rs); board.rs = () => { if ($("#strings")) strings(); }; addEventListener("resize", board.rs);
+  }
+
+  // ---------- objectives ----------
   function objectives(p) {
     const { c, st, payloads } = cur;
     p.innerHTML = `<h2 class="sect">Objectives</h2>` + c.objectives.map((o, i) => {
@@ -152,7 +334,7 @@
     }).join("");
     p.querySelectorAll(".obj[data-i]").forEach((box) => {
       const i = +box.dataset.i, msg = $(".msg", box), hint = $(".hint", box);
-      $(".hintbtn", box).onclick = (e) => { hint.hidden = !hint.hidden; st.s.hinted[i] = !hint.hidden; st.save(); e.target.textContent = hint.hidden ? "Need a hint?" : "Hide hint"; };
+      $(".hintbtn", box).onclick = (e) => { hint.hidden = !hint.hidden; st.s.hinted[i] = !hint.hidden; if (!hint.hidden) st.s.hintsUsed[i] = true; st.save(); e.target.textContent = hint.hidden ? "Need a hint?" : "Hide hint"; };
       $("form", box).onsubmit = async (e) => {
         e.preventDefault();
         const btn = $("button.btn", box); btn.disabled = true; msg.className = "msg"; msg.textContent = "Checking…";
@@ -161,32 +343,26 @@
         if (!raw) { msg.className = "msg bad"; msg.textContent = "Not quite. Go back through the files."; return; }
         st.s.keys[i] = b64e(raw);
         cur.payloads[i] = await readStage(c, i, st.s.keys[i]);
-        cur.docs = buildDocs(); st.save();
-        const closed = i === c.objectives.length - 1;
+        rebuild(); st.save();
+        const closed = i === c.objectives.length - 1, pl = cur.payloads[i];
         const target = `#/${c.id}/${closed ? "briefing" : "evidence"}`;
         if (location.hash === target) route(); else location.hash = target;
-        flash(closed ? "Case closed!" : `Objective ${i + 1} solved · ${cur.payloads[i].docs.length} new file${cur.payloads[i].docs.length === 1 ? "" : "s"}`);
+        const nq = (pl.talks || []).length;
+        flash(closed ? "Case closed!" : `Objective ${i + 1} solved · ${pl.docs.length} new file${pl.docs.length === 1 ? "" : "s"}${nq ? ` · ${nq} new question${nq === 1 ? "" : "s"}` : ""}`);
       };
     });
   }
 
-  function notes(p) {
-    const { st } = cur;
-    p.innerHTML = `<h2 class="sect">Detective's Notebook</h2><p class="meta">Saved on this device. Write down contradictions, times, theories.</p>
-      <textarea id="nb" placeholder="Who lied? Who's missing? What doesn't add up?">${esc(st.s.notes)}</textarea>`;
-    $("#nb").oninput = (e) => { st.s.notes = e.target.value; st.save(); };
-  }
-
   function flash(t) {
+    document.querySelectorAll(".toast").forEach((e) => e.remove());
     const el = document.createElement("div"); el.className = "toast"; el.textContent = t; document.body.append(el);
-    setTimeout(() => el.remove(), 3500);
+    setTimeout(() => el.remove(), 3200);
   }
 
-  // ---------- reader ----------
+  // ---------- document reader ----------
   let openIdx = -1, viewList = [];
   function openDoc(id) {
-    const { docs, st } = cur;
-    viewList = [...docs].sort((a, b) => b.stage - a.stage);
+    viewList = [...cur.docs].sort((a, b) => b.stage - a.stage);
     openIdx = viewList.findIndex((d) => d.id === id);
     showDoc();
   }
@@ -196,7 +372,7 @@
     $("#reader").hidden = false; document.body.classList.add("noscroll");
     $("#prev").disabled = openIdx <= 0; $("#next").disabled = openIdx >= viewList.length - 1;
     if (!st.s.read[d.id]) { st.s.read[d.id] = true; st.save(); }
-    $(".reader-box").scrollTop = 0;
+    $(".reader-box", $("#reader")).scrollTop = 0;
   }
   function closeDoc() {
     if ($("#reader").hidden) return;
@@ -207,6 +383,7 @@
   $("#prev").onclick = () => { if (openIdx > 0) { openIdx--; showDoc(); } };
   $("#next").onclick = () => { if (openIdx < viewList.length - 1) { openIdx++; showDoc(); } };
   addEventListener("keydown", (e) => {
+    if (!$("#picker").hidden) { if (e.key === "Escape") closePicker(); return; }
     if ($("#reader").hidden) return;
     if (e.key === "Escape") closeDoc();
     if (e.key === "ArrowLeft") $("#prev").click();
@@ -215,9 +392,9 @@
 
   // ---------- router ----------
   function route(keepScroll) {
-    const [, id, tab] = location.hash.split("/");
+    const [, id, tab, sub] = location.hash.split("/");
     if (!id) return home();
-    caseView(id, tab, keepScroll === true);
+    caseView(id, tab, sub, keepScroll === true);
   }
   addEventListener("hashchange", () => route());
 

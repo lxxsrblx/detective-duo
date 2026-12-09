@@ -18,6 +18,14 @@
     <div class="reader-nav"><button id="prev">← Previous</button><button id="next">Next →</button></div>
   </div>
 </div>
+<div id="picker" class="reader" hidden>
+  <div class="reader-bg" data-pclose></div>
+  <div class="reader-box picker-box" role="dialog" aria-modal="true" aria-label="Present evidence">
+    <button class="reader-x" data-pclose aria-label="Close">✕</button>
+    <h3 class="picker-h">Present which file?</h3>
+    <div id="picker-list" class="files"></div>
+  </div>
+</div>
 <script src="cases/manifest.js?v=__V__"></script>
 <script src="app.js?v=__V__"></script>
 </body>
