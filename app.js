@@ -222,7 +222,7 @@
   addEventListener("hashchange", () => route());
 
   function loadScript(src) {
-    return new Promise((res, rej) => { const s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = () => rej(new Error(src)); document.head.append(s); });
+    return new Promise((res, rej) => { const s = document.createElement("script"); s.src = `${src}?v=${window.V || 0}`; s.onload = res; s.onerror = () => rej(new Error(src)); document.head.append(s); });
   }
   (async () => {
     window.CASES = [];
