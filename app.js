@@ -512,7 +512,7 @@
     $("#reader-doc").innerHTML = `<article class="doc ${d.kind}"><h3>${esc(d.title)}</h3><div class="meta">${KIND[d.kind] || ""} · ${d.meta}</div>${d.body}</article>`;
     const wasOpen = !$("#reader").hidden;
     sfx("paper"); $("#reader").hidden = false; document.body.classList.add("noscroll"); if (!wasOpen) modalOpen($("#reader"));
-    $("#prev").disabled = openIdx <= 0; $("#next").disabled = openIdx >= viewList.length - 1;
+    $("#pos").textContent = `${openIdx + 1} of ${viewList.length}`; $("#prev").disabled = openIdx <= 0; $("#next").disabled = openIdx >= viewList.length - 1;
     if (!st.s.read[d.id]) { st.s.read[d.id] = true; st.save(); }
     $(".reader-box", $("#reader")).scrollTop = 0;
   }
