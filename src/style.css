@@ -10,7 +10,7 @@
 }
 *{box-sizing:border-box}
 html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
-body{margin:0;color:var(--ink);font:17px/1.65 var(--serif);min-height:100vh;
+body{margin:0;color:var(--ink);font:1.0625rem/1.65 var(--serif);min-height:100vh;
   background-color:var(--bg);
   background-image:
     radial-gradient(900px 420px at 50% -120px,#3a2a1b 0,transparent 70%),
@@ -235,7 +235,7 @@ form input{flex:1;min-width:0;background:var(--bg);border:1px solid #54443a;colo
 
 /* ---------- phones ---------- */
 @media (max-width:620px){
-  body{font-size:16px}
+  body{font-size:1rem}
   .casehead{padding-top:.9rem}
   .tabs{justify-content:stretch;gap:0;padding:.3rem .2rem}
   .tabs a{flex:1;flex-direction:column;gap:.05rem;padding:.35rem .1rem;border-radius:10px;font-size:.66rem;justify-content:center}
@@ -1175,7 +1175,7 @@ button.rolechip{border:0;cursor:pointer}
 }
 @media (max-width:620px){
   /* evidence filters: an even grid, all of them on screen */
-  .tools .chips{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));overflow:visible;margin-right:0;padding-right:0}
+  .tools .chips{display:grid;grid-template-columns:repeat(auto-fill,minmax(4.7rem,1fr));overflow:visible;margin-right:0;padding-right:0}
   .tools .chip{min-height:2.5rem;padding:.3rem .1rem;font-size:.66rem;letter-spacing:0}
   .sect{flex-wrap:wrap;row-gap:.4rem}
 }
@@ -1372,3 +1372,11 @@ body:has(#reader:not([hidden])) .toast{bottom:5.2rem}
 /* the shareable result on a closed case */
 .result{margin:1.4rem 0;padding:1rem;border:1px dashed currentColor;border-radius:4px;text-align:center}
 .result-text{margin:0 0 .8rem;white-space:pre-line;font:700 .86rem/1.7 var(--mono)}
+
+.whereis{margin:.4rem 0 0;font:700 .72rem var(--mono);color:var(--dim);letter-spacing:.04em}
+.audio .menu .mi .mi-ico{width:1.1rem;flex:none;color:var(--gold);font:700 .85rem var(--mono);text-align:center}
+/* at the larger text sizes: wider board list entries, and tab labels that stop growing before they collide */
+@media (max-width:620px){
+  .tray{grid-auto-columns:max(46%,10.5rem)}
+  .tabs a{font-size:min(.66rem,11.5px)}
+}

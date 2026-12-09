@@ -27,6 +27,11 @@
     const tray = (r) => $$(".trayitem").find((b) => b.dataset.ref === r).click();
     const overlaps = () => { const a = pins().map((e) => e.getBoundingClientRect()); return a.reduce((n, p, i) => n + a.slice(i + 1).filter((q) => p.left < q.right - 6 && q.left < p.right - 6 && p.top < q.bottom - 6 && q.top < p.bottom - 6).length, 0); };
     const inside = () => { const b = $("#board").getBoundingClientRect(); return pins().every((e) => { const p = e.getBoundingClientRect(); return p.left >= b.left - 3 && p.right <= b.right + 3 && p.top >= b.top - 14 && p.bottom <= b.bottom + 3; }); };
+    ok("a phone gets the short instructions", innerWidth > 620 || ($("#pane .meta .l-short").offsetParent && !$("#pane .meta .l-long").offsetParent));
+    const size = () => parseFloat(getComputedStyle(document.body).fontSize), normal = size();
+    $("#menu-btn").click(); $("#menu-text").click(); $("#menu-text").click(); await wait();
+    ok("text size can be made larger, and is remembered", size() > normal * 1.2 && localStorage.getItem("dd:text") === "Larger");
+    ok("nothing spills sideways at the largest size", document.documentElement.scrollWidth <= innerWidth);
     $$(".trayitem").forEach((b) => b.click());
     ok("everything pins without overlapping", pins().length === $$(".trayitem").length && !overlaps() && inside());
     const where = () => JSON.stringify(pins().filter((e) => e.dataset.pin !== "d:Second Report").map((e) => [e.dataset.pin, e.style.left, e.style.top]).sort());

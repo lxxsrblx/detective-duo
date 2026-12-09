@@ -524,7 +524,7 @@
     const items = [...docs.map((d) => ({ ref: "d:" + d.title, label: d.title, ico: ICON(d.kind), img: held(d) ? d.thumb : undefined })), ...c.suspects.map((s) => ({ ref: "s:" + s.name, label: s.name, ico: icon("user"), img: s.photo }))];
     const byRef = Object.fromEntries(items.map((i) => [i.ref, i]));
     p.innerHTML = `<h2 class="sect"><span class="tape">Evidence Board</span> <span class="meta"><span id="cnt"></span></span></h2>
-      <p class="meta">Tap a file or suspect to pin it, and again to take it down. <b>Tap one pin, then another</b> to run a string between them. Real connections stay and tell you what links them. The rest just go slack.<span class="kbd-help"> Keyboard: Tab to a pin, Enter to select it, arrow keys to move it (Shift for bigger steps).</span></p>
+      <p class="meta"><span class="l-long">Tap a file or suspect to pin it, and again to take it down. <b>Tap one pin, then another</b> to run a string between them. Real connections stay and tell you what links them. The rest just go slack.</span><span class="l-short">Tap to pin or unpin. <b>Tap two pins</b> to connect them.</span><span class="kbd-help"> Keyboard: Tab to a pin, Enter to select it, arrow keys to move it (Shift for bigger steps).</span></p>
       <button class="btn small tidy" id="tidy" type="button">Tidy up</button>
       <div class="boardwrap"><aside class="tray" id="tray"><h4>Pin to board</h4>${items.map((i) => `<button class="trayitem${B.pins[i.ref] ? " on" : ""}" data-ref="${esc(i.ref)}" aria-pressed="${B.pins[i.ref] ? "true" : "false"}">${i.img ? `<img src="${esc(i.img)}" alt="" loading="lazy">` : `<span>${i.ico}</span>`}<span class="tl">${esc(i.label)}</span></button>`).join("")}</aside>
       <div class="board" id="board"><svg id="strings" aria-hidden="true"></svg></div></div>
@@ -542,7 +542,7 @@
     };
     const linkOf = (x, y) => cur.links.find((l) => (l.a === x && l.b === y) || (l.a === y && l.b === x));
     const keyOf = (l) => l.a + "|" + l.b;
-    const grid = () => { const small = innerWidth <= 620, cell = small ? 102 : 168; return { cols: Math.max(2, Math.floor(W() / cell)), row: small ? 136 : 190 }; };
+    const grid = () => { const small = innerWidth <= 620, cell = small ? 102 : 168; return { cols: Math.max(2, Math.floor(W() / cell)), row: (small ? 136 : 190) * textScale() }; };
     // the first place on the wall with no pin near it, reading left to right, top to bottom
     function spot() {
       const g = grid(), cw = W() / g.cols, taken = Object.values(B.pins).filter((q) => q.py != null);
@@ -807,7 +807,7 @@
   }
   function closeAccuse() {
     const el = $("#accuse"); if (!el) return;
-    el._off?.(); el.remove(); document.body.classList.remove("noscroll");
+    el._off?.(); el.remove(); document.body.classList.remove("noscroll"); shareScreen();
     for (const sel of ["#app", ".audio"]) { const x = $(sel); if (x) x.inert = false; }
     $(".acc-open")?.focus();
   }
@@ -831,7 +831,7 @@
       }).join("")}</div>
       ${proof ? `<label class="acc-proof">Your proof<select><option value="">Choose a file…</option>${cur.docs.map((d) => held(d) ? `<option value="${d.id}">${esc(d.title)}</option>` : `<option disabled>${esc(d.title)} (Detective ${d.owner} holds it)</option>`).join("")}</select></label>` : ""}
       <div class="acc-bar"><p class="acc-msg" aria-live="polite">Choose a suspect.</p><button class="btn gold acc-go" type="button" disabled>Accuse</button></div></div>`;
-    document.body.append(el); document.body.classList.add("noscroll");
+    document.body.append(el); document.body.classList.add("noscroll"); shareScreen();
     for (const sel of ["#app", ".audio"]) { const x = $(sel); if (x) x.inert = true; }
     const msg = $(".acc-msg", el), go = $(".acc-go", el), file = $(".acc-proof select", el);
     const ready = () => { go.disabled = pick < 0 || (!!file && !file.value); };
@@ -1059,7 +1059,7 @@
     const { D, uid } = fb;
     const seat = await takeSeat(room.code);
     const me = D.ref(fb.db, `rooms/${room.code}/players/${uid}`);
-    try { await D.set(me, { role: room.role, c: cur ? cur.c.id : "", at: D.serverTimestamp(), ...room.out }); }
+    try { await D.set(me, { role: room.role, c: cur ? cur.c.id : "", s: screen(), at: D.serverTimestamp(), ...room.out }); }
     catch (e) { throw /permission/i.test(e.code || e.message) ? new Error(FULL) : e; }
     D.onDisconnect(me).remove();
     if (seat) D.onDisconnect(seat).remove();
@@ -1151,7 +1151,7 @@
     const { D, uid } = fb;
     // switching letter from a case header while in a room switches it for the whole room
     if (cur && (role() === "A" || role() === "B") && role() !== live.role) { live.role = role(); liveSave(); }
-    D.update(roomRef(`/players/${uid}`), { role: live.role, c: cur ? cur.c.id : "" }).catch(() => {});
+    D.update(roomRef(`/players/${uid}`), { role: live.role, c: cur ? cur.c.id : "", s: screen() }).catch(() => {});
     if (!cur) return;
     const cid = cur.c.id, code = makeCode();
     if (code === live.sent[cid]) return;
@@ -1193,11 +1193,28 @@
       if (news.length) { sfx(got.o ? "ding" : "pin"); flash(`${who} ${news.join(" and ")}`); redrawKeepingInput(); }
     });
   }
+  // where I am, in a word: "briefing", "evidence", "talk:2", "doc", "accuse"…
+  function screen() {
+    if (!cur) return "";
+    if ($("#accuse")) return "accuse";
+    if (!$("#reader").hidden) return "doc";
+    const [, , tab, sub] = location.hash.split("/");
+    return tab === "talk" ? `talk:${+sub}` : tab || "briefing";
+  }
+  const shareScreen = () => { if (live && fb) fb.D.update(roomRef(`/players/${fb.uid}`), { s: screen() }).catch(() => {}); };
+  const DOING = { briefing: "reading the briefing", evidence: "looking through the evidence", doc: "reading a file", suspects: "looking over the suspects", board: "at the board", objectives: "on the goals", accuse: "making an accusation" };
+  // only for a partner on the same case: suspects are looked up in the case you both have open
+  function doing(p) {
+    if (!p?.s || !cur || p.c !== cur.c.id) return "";
+    const talk = p.s.startsWith("talk:") && cur.c.suspects[+p.s.slice(5)];
+    return talk ? `interviewing ${talk.name}` : DOING[p.s] || "";
+  }
   function liveChip() {
     const prog = $(".casehead .progress");
-    $("#livechip")?.remove();
+    $("#livechip")?.remove(); $("#whereis")?.remove();
     if (!prog || !live) return;
-    const p = partner();
+    const p = partner(), now = doing(p);
+    if (now) prog.insertAdjacentHTML("afterend", `<p class="whereis" id="whereis">${esc(pWho(p))} is ${esc(now)}</p>`);
     prog.insertAdjacentHTML("beforeend", `<button type="button" class="livechip ${p ? "on" : ""}" id="livechip" aria-label="Live room ${live.code}. ${p ? "Partner connected" : "Waiting for partner"}"><i aria-hidden="true"></i>Live<span class="l-long"> · ${live.code}</span></button>`);
     $("#livechip").onclick = () => openSync();
   }
@@ -1383,7 +1400,7 @@
     const d = viewList[openIdx], { st } = cur;
     $("#reader-doc").innerHTML = (shownBy ? `<p class="shownby">${icon("share")} Shown to you by ${esc(shownBy)}</p>` : "") + `<article class="doc ${d.kind}"><div class="doc-tag"><span class="exh-no">Exhibit ${String(cur.docs.indexOf(d) + 1).padStart(2, "0")}</span><span class="doc-kind">${KIND[d.kind] || ""}</span></div><h3>${esc(d.title)}</h3><div class="meta">${d.meta}</div>${d.body}</article>`;
     const wasOpen = !$("#reader").hidden;
-    sfx("paper"); $("#reader").hidden = false; document.body.classList.add("noscroll"); if (!wasOpen) { modalOpen($("#reader")); pushLayer("reader"); }
+    sfx("paper"); $("#reader").hidden = false; document.body.classList.add("noscroll"); if (!wasOpen) { modalOpen($("#reader")); pushLayer("reader"); shareScreen(); }
     const pref = "d:" + d.title, pinned = !!st.s.board.pins[pref], pb = $("#docpin");
     const pinLbl = (on) => on ? `${icon("check")}<span class="l-long">On the board</span><span class="l-short">Pinned</span>` : `${icon("board")}<span class="l-long">Pin to board</span><span class="l-short">Pin</span>`;
     pb.innerHTML = pinLbl(pinned); pb.disabled = pinned;
@@ -1423,6 +1440,7 @@
   function hideDoc() {
     if ($("#reader").hidden) return;
     $("#reader").hidden = true; document.body.classList.remove("noscroll"); modalClose(); hitQ = ""; shownBy = ""; $("#selbar").hidden = true; hidePointChip();
+    shareScreen();
     if (cur) route(true);
   }
   $("#reader").addEventListener("click", (e) => { if (e.target.closest("[data-close]")) closeDoc(); });
@@ -1666,6 +1684,21 @@
     const room = live ? " You'll also leave the live room, or your partner's progress would sync straight back. If you join them again, it will." : "";
     if (confirm(`Start "${c.title}" over? All progress for this case on this device will be wiped.${room}`)) { if (live) liveOff(true); localStorage.removeItem(st.K); cur = null; caseView(c.id, "briefing"); }
   };
+
+  // ---------- text size: every size in the stylesheet is in rem, so one number on <html> scales them all ----------
+  const SIZES = [["Normal", 1], ["Large", 1.125], ["Larger", 1.25]];
+  let textSize = Math.max(0, SIZES.findIndex(([n]) => n === localStorage.getItem("dd:text")));
+  const textScale = () => SIZES[textSize][1];
+  const textBtn = $("#menu-text"); // a cached older page may not have it yet
+  function applyText() {
+    document.documentElement.style.fontSize = textScale() * 100 + "%";
+    if (textBtn) textBtn.innerHTML = `<span class="mi-ico" aria-hidden="true">Aa</span><span class="mi-l">Text size</span><b class="mi-s">${SIZES[textSize][0]}</b>`;
+  }
+  if (textBtn) textBtn.onclick = () => {
+    textSize = (textSize + 1) % SIZES.length; localStorage.setItem("dd:text", SIZES[textSize][0]); applyText(); sfx("click");
+    if (cur && location.hash.endsWith("/board")) route(true); // pins and their spacing depend on it
+  };
+  applyText();
 
   // ---------- install as an app + offline ----------
   // Chrome/Edge/Android hand us an install prompt; iPhone and iPad install from the Share sheet instead.
