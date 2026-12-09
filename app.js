@@ -74,29 +74,33 @@
   function home() {
     document.title = "Detective Duo · Cold Case Files";
     cur = null;
-    const solved = cases.filter((c) => solvedCount(c) === c.objectives.length).length;
+    const prog = cases.map(solvedCount);
+    const solved = cases.filter((c, i) => prog[i] === c.objectives.length).length;
+    const anyProgress = prog.some((n) => n > 0);
+    const inProgress = cases.findIndex((c, i) => prog[i] > 0 && prog[i] < c.objectives.length);
+    // the gentlest case nobody has touched yet: where a new player should begin
+    const easiest = cases.reduce((best, c, i) => (prog[i] === 0 && (best < 0 || (c.difficulty || 3) < (cases[best].difficulty || 3)) ? i : best), -1);
+    const newest = cases.length - 1;
+    const cta = inProgress >= 0 ? [inProgress, "Continue"] : easiest >= 0 ? [easiest, anyProgress ? "Next case" : "Start with the easiest case"] : null;
     app.innerHTML = `
       <header class="hero"><div class="lamp" aria-hidden="true"></div><div class="stamp">COLD CASE FILES</div><h1>Detective Duo</h1>
-        <p>A box of unsolved cases and two detectives.<br>Pick a file from the archive.</p>
+        <p class="tag">A box of unsolved cases and two detectives.<br>Read the files, catch the liars, and name the killer.</p>
+        <ol class="how3"><li><b>1</b> Read the files</li><li><b>2</b> Catch them lying</li><li><b>3</b> Pin the clues</li></ol>
+        ${cta ? `<a class="btn cta" href="#/${cases[cta[0]].id}">${cta[1]}: ${esc(cases[cta[0]].title)} →</a>` : ""}
         <p class="record">${solved} of ${cases.length} case${cases.length === 1 ? "" : "s"} closed</p></header>
       <main class="wrap rise"><h2 class="sect">The Archive</h2><div class="shelf">` +
-      cases.map((c) => {
-        const n = solvedCount(c), t = c.objectives.length, done = n === t;
+      cases.map((c, i) => {
+        const n = prog[i], t = c.objectives.length, done = n === t;
+        const label = done ? ["CLOSED", ""] : n ? ["IN PROGRESS", ""] : i === easiest && !anyProgress ? ["START HERE", "start"] : i === newest ? ["NEW", ""] : null;
         return `<a class="folder ${done ? "closed" : ""}" href="#/${c.id}">
           <span class="clip" aria-hidden="true"></span>
-          <span class="tab-label">${done ? "CLOSED" : n ? "OPEN" : "NEW"}</span>
+          ${label ? `<span class="tab-label ${label[1]}">${label[0]}</span>` : ""}
           ${c.cover ? `<img class="cover" src="${esc(c.cover)}" alt="" loading="lazy">` : ""}<p class="caseno">CASE No. ${esc(c.caseNo || "")}</p>
           <h3>${esc(c.title)}</h3><p class="meta">${esc(c.tagline)}</p>
           <div class="cardfoot"><span class="dpill" title="Difficulty ${c.difficulty || 3} of 5">${DIFF[(c.difficulty || 3) - 1]}</span><span class="solvedtxt">${n} / ${t} solved</span></div>
-          <ol class="steps sm" aria-hidden="true">${c.objectives.map((_, i) => `<li class="${i < n ? "on" : ""}"></li>`).join("")}</ol></a>`;
+          <ol class="steps sm" aria-hidden="true">${c.objectives.map((_, k) => `<li class="${k < n ? "on" : ""}"></li>`).join("")}</ol></a>`;
       }).join("") +
-      `<div class="folder empty"><p class="caseno">CASE No. ${String(cases.length + 1).padStart(3, "0")}</p><h3>More coming…</h3><p class="meta">The next file is still being dug out of storage.</p></div></div>
-      <h2 class="sect">How it works</h2>
-      <ol class="how">
-        <li><b>1</b><span><h3>Read the files</h3><p>Reports, statements, ledgers and letters. Not everything is as it seems.</p></span></li>
-        <li><b>2</b><span><h3>Question suspects</h3><p>Catch them lying by presenting the right piece of evidence.</p></span></li>
-        <li><b>3</b><span><h3>Pin the connections</h3><p>String clues together on the board, and solve each objective to open the box.</p></span></li>
-      </ol></main>`;
+      `<div class="folder empty"><p class="caseno">CASE No. ${String(cases.length + 1).padStart(3, "0")}</p><h3>More coming…</h3><p class="meta">The next file is still being dug out of storage.</p></div></div></main>`;
   }
 
   const TABS = ["briefing", "evidence", "suspects", "talk", "board", "objectives"];
