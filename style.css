@@ -775,3 +775,23 @@ button.rolechip{border:0;cursor:pointer}
   .chat.transcript .narr,.chat.transcript .msg.typing{padding-left:2.2rem}
   .chat.transcript .msg.crack{padding-left:2.9rem;text-indent:-2.2rem}
 }
+
+/* ---------- header + folder tabs, tidied ---------- */
+.steps li{border-radius:1px}
+.casehead .progress{gap:.7rem}
+.casehead .progress>.meta{font:.82rem var(--mono);color:#a89c85}
+.rolechip,.rolechip.solo{margin:0;padding:0;min-height:0;background:none;box-shadow:none;border:0;border-radius:0;color:var(--gold);
+  font:700 .78rem var(--mono);letter-spacing:.02em;text-transform:none;border-bottom:1px dashed var(--gold-d);cursor:pointer}
+.rolechip::before{content:"·";color:var(--dim);margin-right:.6rem;font-weight:400}
+.rolechip:hover,.rolechip.solo:hover{background:none;color:#f0d08a;border-bottom-style:solid}
+.rolechip .caret{font-size:.7rem;margin-left:.15rem}
+@media (min-width:621px){
+  .tabs{gap:.25rem;padding:.7rem .6rem 0;align-items:flex-end;border-bottom:3px solid #c9a465}
+  .tabs a{height:2.7rem;padding:0 1.1rem;margin:0;display:flex;align-items:center;gap:.5rem;background:#1f1813;border:1px solid #3d3228;border-bottom:0;border-radius:6px 6px 0 0;box-shadow:none;color:var(--dim)}
+  .tabs a.on{height:2.7rem;padding:0 1.1rem;background:#c9a465;border-color:#c9a465;color:#1d1610;box-shadow:none}
+  .tabs a .pip{min-width:1.25rem;line-height:1.2rem;padding:0 .3rem;font-size:.68rem;margin:0}
+  .tabs a.on .pip{box-shadow:none}
+  .dossier{margin-top:1.6rem}
+}
+.rolechip .caret{display:inline-block;width:0;height:0;font-size:0;margin-left:.4rem;vertical-align:.12rem;border-left:4px solid #0000;border-right:4px solid #0000;border-top:5px solid currentColor}
+@media (max-width:620px){.rolechip::before{display:none}}

@@ -168,7 +168,7 @@
         <div class="topline"><a class="back" href="#/">← Archive</a><span class="topright"><button class="btn small" id="share" aria-label="Share progress">${icon("share")}<span class="lbl"> Share progress</span></button><span class="caseno">CASE No. ${esc(c.caseNo || "")}</span></span></div>
         <h1>${esc(c.title)}</h1><p class="meta">${esc(c.tagline)}</p>
         <div class="progress"><ol class="steps">${c.objectives.map((_, i) => `<li class="${i < n ? "on" : ""}" title="Objective ${i + 1}"></li>`).join("")}</ol>
-          <span class="meta">${closed ? "CASE CLOSED" : `${n} of ${t} objectives solved`}</span>${closed ? "" : `<button type="button" class="rolechip ${role() === "solo" ? "solo" : ""}" id="rolechip" aria-label="Playing ${role() === "solo" ? "solo" : `as Detective ${role()}`}. Change how you're playing">${role() === "solo" ? "Solo" : `Detective ${role()}`}<span class="caret" aria-hidden="true">▾</span></button>`}</div>
+          <span class="meta">${closed ? "CASE CLOSED" : `${n} of ${t} objectives solved`}</span>${closed ? "" : `<button type="button" class="rolechip ${role() === "solo" ? "solo" : ""}" id="rolechip" aria-label="Playing ${role() === "solo" ? "solo" : `as Detective ${role()}`}. Change how you're playing">${role() === "solo" ? "Playing solo" : `Playing as Detective ${role()}`}<span class="caret" aria-hidden="true">▾</span></button>`}</div>
       </header>
       <nav class="tabs" aria-label="Case sections">${TAB_UI.map(([k, ic, l, pp]) => `<a href="#/${id}/${k}" class="${k === shownTab ? "on" : ""}"><span class="ti" aria-hidden="true">${ic}</span><span class="tl">${l}</span>${pp}</a>`).join("")}</nav>
       <main class="wrap rise ${tab === "board" ? "wide" : ""}" id="pane"></main>
