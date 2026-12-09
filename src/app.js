@@ -882,11 +882,11 @@
   // Whichever case you open, you merge your partner's code for it. Merging only ever adds,
   // so the two always end up with the same state in every case.
   const FB = {
-    apiKey: "AIzaSyCVETGplZ7Atd04G859ag8YAz-YoUSR3vc",
-    authDomain: "detective-duo-b4485.firebaseapp.com",
-    databaseURL: "https://detective-duo-b4485-default-rtdb.asia-southeast1.firebasedatabase.app",
-    projectId: "detective-duo-b4485",
-    appId: "1:1073000581799:web:80257ea5500a638bb3e982",
+    apiKey: "AIzaSyBp-9lEhGMnPDZPlbvYrBr_sAvdSCajm48",
+    authDomain: "detective-duo-web.firebaseapp.com",
+    databaseURL: "https://detective-duo-web-default-rtdb.asia-southeast1.firebasedatabase.app",
+    projectId: "detective-duo-web",
+    appId: "1:25086322035:web:39304e4427489843b39106",
   };
   const FBV = "12.6.0", ROOM_ABC = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   let fb = null, fbLoading = null, live = null, liveTimer = 0, liveQueue = Promise.resolve(), liveResumed = false;

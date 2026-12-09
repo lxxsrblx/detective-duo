@@ -1,0 +1,29 @@
+{
+  "rules": {
+    "rooms": {
+      "$code": {
+        ".read": "auth != null",
+        ".write": "auth != null && !newData.exists() && !data.child('players').exists()",
+        "c": {
+          ".write": "auth != null && !data.exists()",
+          ".validate": "newData.val() === '*'"
+        },
+        "players": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && (!newData.exists() || root.child('rooms').child($code).child('c').exists())"
+          }
+        },
+        "p": {
+          "$case": {
+            "$uid": {
+              ".write": "auth != null && auth.uid === $uid && root.child('rooms').child($code).child('c').exists()",
+              "code": {
+                ".validate": "newData.isString() && newData.val().length < 20000"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
