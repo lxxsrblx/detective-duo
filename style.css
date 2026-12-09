@@ -795,3 +795,24 @@ button.rolechip{border:0;cursor:pointer}
 }
 .rolechip .caret{display:inline-block;width:0;height:0;font-size:0;margin-left:.4rem;vertical-align:.12rem;border-left:4px solid #0000;border-right:4px solid #0000;border-top:5px solid currentColor}
 @media (max-width:620px){.rolechip::before{display:none}}
+
+/* ---------- briefing layout: objective card pinned in the left column ---------- */
+.dossier{grid-template-columns:290px 1fr}
+.dossier>.leftcol{align-self:stretch;display:flex;flex-direction:column;gap:1.6rem}
+.leftcol .next.slip{position:sticky;top:4.6rem;margin:0;padding:1rem 1rem 1.05rem;transform:rotate(.4deg)}
+.leftcol .next.slip p{font-size:1rem;line-height:1.45;margin:0 0 .9rem}
+.leftcol .next.slip .next-actions{flex-direction:column;gap:.5rem}
+.leftcol .next.slip .next-actions .btn{width:100%;text-align:center}
+.leftcol .donelist{gap:.45rem}
+.leftcol .donelist .q{flex-basis:100%;font-size:.78rem}
+.leftcol .donelist .pen{font-size:1.2rem}
+@media (max-width:760px){
+  .dossier{grid-template-columns:1fr}
+  .dossier>.leftcol{display:contents}
+  .dossier .facts{order:1}.dossier .memo{order:2}
+  .leftcol .next.slip{order:3;position:static;transform:none}
+}
+@media (min-width:761px){
+  .leftcol .next.slip{order:-1;position:static;transform:rotate(-.4deg)}
+  .dossier>.leftcol{gap:1.8rem}
+}

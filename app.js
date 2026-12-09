@@ -233,15 +233,15 @@
     const today = new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
     const firstRead = !st.s.briefed && !done;
     if (firstRead) { st.s.briefed = true; st.save(); }
-    p.innerHTML = `<div class="dossier"><aside class="facts"><span class="state ${done ? "ok" : ""}">${done ? "CLOSED" : "UNSOLVED"}</span>${c.victimPhoto ? `<img class="victim" src="${esc(c.victimPhoto)}" alt="The victim">` : ""}
-        <h3>Case summary</h3><dl>${(c.facts || []).map((f) => `<dt>${esc(f.k)}</dt><dd>${esc(f.v)}</dd>`).join("")}</dl></aside>
+    p.innerHTML = `<div class="dossier"><div class="leftcol"><aside class="facts">${c.victimPhoto ? `<img class="victim" src="${esc(c.victimPhoto)}" alt="The victim">` : ""}
+        <h3>Case summary</h3><dl>${(c.facts || []).map((f) => `<dt>${esc(f.k)}</dt><dd>${esc(f.v)}</dd>`).join("")}</dl></aside>${nextCard}</div>
       <article class="memo${firstRead ? " reveal" : ""}" aria-label="The case">
         <span class="stampx" aria-hidden="true">${done ? "Closed" : "Reopened"}</span>
         <h2 class="memo-h">Memorandum</h2>
         <dl class="memo-meta"><dt>To</dt><dd>${role() === "solo" ? "Investigator on duty" : `Detective ${role()}`}</dd><dt>From</dt><dd>Cold Case Unit</dd><dt>Date</dt><dd>${today}</dd><dt>Re</dt><dd>${esc(c.title)}</dd>
           <dt>Encl.</dt><dd>${c.docs0.length} files · ${c.suspects.length} suspects · ${c.objectives.length} objectives</dd></dl>${margin}
         <div class="prose">${c.briefing}</div></article></div>` +
-      (last ? nextCard + `<div class="closed-box"><h2>Case Closed</h2>${last.epilogue}${stats}</div>` : nextCard);
+      (last ? `<div class="closed-box"><h2>Case Closed</h2>${last.epilogue}${stats}</div>` : "");
     if (firstRead) sfx("paper", 0.6);
   }
 
