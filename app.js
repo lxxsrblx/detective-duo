@@ -341,7 +341,7 @@
     p.innerHTML = `<a class="back" href="#/${c.id}/suspects">← All suspects</a>
       <div class="talkhead">${S.photo ? `<img class="avatar" src="${esc(S.photo)}" alt="">` : ""}<div><h2>${esc(S.name)}</h2><p class="meta">${esc(S.role)}</p>${S.note ? `<p class="claim">${esc(S.note)}</p>` : ""}${lies.length ? `<p class="tally ${cracked === lies.length ? "full" : ""}"><span class="pips" aria-hidden="true">${lies.map((it) => `<i class="${T.cracked[it.id] ? "on" : ""}"></i>`).join("")}</span>${cracked} of ${lies.length} lies cracked</p>` : ""}</div></div>
       <div class="tx-head" aria-hidden="true"><span>Transcript of interview</span><span>Subject: ${esc(S.name)}</span></div>
-      <div class="chat transcript${freshCrack ? " shake" : ""}" id="chat" aria-live="polite">${T.log.map((m, k) => bubble(freshCrack && k === T.log.length - 1 ? { ...m, fresh: true } : m)).join("")}</div>
+      <div class="chat transcript${freshCrack ? " shake" : ""}" id="chat" aria-live="polite" style="--spk:${Math.max(S.name.split(/\s+/).pop().length, DET.length) + 1}ch">${T.log.map((m, k) => bubble(freshCrack && k === T.log.length - 1 ? { ...m, fresh: true } : m)).join("")}</div>
       <div class="ask">
         <h4>Ask about…</h4>
         <div class="qs">${qs.length ? qs.map((it) => `<button class="qbtn" data-id="${it.id}">${esc(it.q)}</button>`).join("") : '<p class="meta">Nothing new to ask yet. Solve more objectives, or present evidence.</p>'}</div>
