@@ -181,6 +181,7 @@
     ({ briefing, evidence, suspects, board, objectives }[tab] || ((p) => talkView(p, +sub)))(pane);
     if (!keepScroll) scrollTo(0, 0);
     liveChip(); liveDrain(); liveResume();
+    if (tab === "objectives" && sub === "accuse") { history.replaceState(null, "", `#/${id}/objectives`); if (n < t && isAccuse(n)) openAccuse(n); }
     if (liveCode) { history.replaceState(null, "", `#/${id}/briefing`); openSync(); liveJoinUI(liveCode); }
     else if (syncCode) openSync(syncCode);
     else if (!closed && !st.s.modeSet && !n && !st.s.keys.length && !Object.keys(st.s.read).length) openMode(false);
@@ -229,7 +230,7 @@
       return `<li class="${isNew ? "fresh" : ""}"${d}><span class="q"><span class="strike">${esc(o.q)}</span></span><span class="pen">${st.s.typed[k] ? esc(st.s.typed[k]) : "solved"} ${TICK}</span></li>`;
     }).join("")}</ol>` : "";
     const nextCard = `<section class="next slip">${doneList}${done ? `<span class="kick">All ${T} objectives solved</span>` : `<span class="kick">Objective ${gi + 1} of ${T}</span><p>${esc(go.q)}</p>
-      <div class="next-actions"><a class="btn" href="#/${c.id}/evidence">Open the evidence box →</a><a class="btn ghost" href="#/${c.id}/objectives">Answer it</a></div>`}</section>`;
+      <div class="next-actions"><a class="btn" href="#/${c.id}/evidence">Open the evidence box →</a>${isAccuse(gi) ? `<a class="btn ghost accuse-link" href="#/${c.id}/objectives/accuse">Make your accusation</a>` : `<a class="btn ghost" href="#/${c.id}/objectives">Answer it</a>`}</div>`}</section>`;
     const note = gi === T - 1 ? "One left. Finish it." : `${gi} of ${T} down.${gi === 1 ? " Keep pulling the thread." : gi * 2 >= T ? " Past halfway." : ""}`;
     const margin = gi && !done ? `<p class="pen margin${fresh ? " fresh" : ""}">${note}</p>` : "";
     if (fresh) { st.s.inked = gi; st.save(); }
@@ -396,7 +397,7 @@
     const open = zm.hidden ? ["#sync", "#picker", "#reader"].map((x) => $(x)).find((el) => !el.hidden) : zm;
     if (!open) return;
     const items = (open === zm ? [...zm.querySelectorAll("button")] : [...open.querySelectorAll(".reader-box " + FOCUSABLE.split(", ").join(", .reader-box "))]
-      .concat(open.id === "reader" && !nbk.hidden ? [...nbk.querySelectorAll("textarea, button")] : [])).filter((el) => el.offsetParent !== null || el.closest("#zoom"));
+      .concat(open.id === "reader" && !nbk.hidden ? [...nbk.querySelectorAll("textarea, button, input")] : [])).filter((el) => el.offsetParent !== null || el.closest("#zoom"));
     if (!items.length) return;
     const a = items[0], z = items[items.length - 1];
     if (!items.includes(document.activeElement)) { e.preventDefault(); a.focus(); }
@@ -524,7 +525,8 @@
       if (done) return `<div class="obj done"><span class="num">${icon("check")}</span><span class="solvedstamp" aria-hidden="true">Solved</span><h3>Objective ${i + 1}</h3><p>${esc(o.q)}</p><p class="ok">${esc(payloads[i].msg)}</p></div>`;
       if (!open) return `<div class="obj locked"><span class="num">${i + 1}</span><h3>Objective ${i + 1}</h3><p class="meta">${icon("lock", "inline")} Solve objective ${i} to unlock.</p></div>`;
       return `<div class="obj open" data-i="${i}"><span class="num">${i + 1}</span><h3>Objective ${i + 1}</h3><p>${esc(o.q)}</p>
-        <form><input name="a" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${esc(o.placeholder)}" required><button class="btn">Submit</button></form>
+        ${isAccuse(i) ? `<div class="accuse-cta"><button class="btn gold acc-open" type="button">Make your accusation</button><button class="link typeit" type="button">Type a name instead</button></div>` : ""}
+        <form ${isAccuse(i) ? "hidden" : ""}><input name="a" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${esc(o.placeholder)}" required><button class="btn">Submit</button></form>
         <p class="msg" aria-live="polite"></p>
         <div class="hints" aria-live="polite">${hintHtml(i)}</div>
         <button class="link hintbtn" type="button" ${hintLevel(i) >= 3 ? "hidden" : ""}>${hintLabel(i)}</button></div>`;
@@ -537,6 +539,10 @@
         if (hintLevel(i) >= 3) hb.hidden = true; else hb.textContent = hintLabel(i);
       };
       if ((st.s.tries[i] || 0) >= 3 && hintLevel(i) < 3) hb.classList.add("nudge");
+      if ($(".acc-open", box)) {
+        $(".acc-open", box).onclick = () => openAccuse(i);
+        $(".typeit", box).onclick = (e) => { $("form", box).hidden = false; e.target.hidden = true; $("form input", box).focus(); };
+      }
       $("form", box).onsubmit = async (e) => {
         e.preventDefault();
         const typed = String(new FormData(e.target).get("a")), ph = (c.objectives[i].placeholder || "").toLowerCase();
@@ -551,17 +557,92 @@
           if (tries >= 3 && hintLevel(i) < 3) hb.classList.add("nudge");
           return;
         }
-        st.s.keys[i] = b64e(raw); st.s.answers[i] = norm(new FormData(e.target).get("a")); st.s.typed[i] = String(new FormData(e.target).get("a")).trim().slice(0, 40);
-        cur.payloads[i] = await readStage(c, i, st.s.keys[i]);
-        rebuild(); st.save();
-        const closed = i === c.objectives.length - 1, pl = cur.payloads[i];
-        sfx(closed ? "closed" : "solve");
-        const target = `#/${c.id}/${closed ? "briefing" : "evidence"}`;
-        if (location.hash === target) route(); else location.hash = target;
-        const nq = (pl.talks || []).length;
-        flash(closed ? "Case closed!" : `Objective ${i + 1} solved · ${pl.docs.length} new file${pl.docs.length === 1 ? "" : "s"}${nq ? ` · ${nq} new question${nq === 1 ? "" : "s"}` : ""}`);
+        await solveObjective(i, String(new FormData(e.target).get("a")), raw);
       };
     });
+  }
+
+  // the shared "objective solved" path, used by the answer form and the accusation
+  async function solveObjective(i, answer, raw) {
+    const { c, st } = cur;
+    st.s.keys[i] = b64e(raw); st.s.answers[i] = norm(answer); st.s.typed[i] = String(answer).trim().slice(0, 40);
+    cur.payloads[i] = await readStage(c, i, st.s.keys[i]);
+    rebuild(); st.save();
+    const closed = i === c.objectives.length - 1, pl = cur.payloads[i];
+    sfx(closed ? "closed" : "solve");
+    const target = `#/${c.id}/${closed ? "briefing" : "evidence"}`;
+    if (location.hash === target) route(); else location.hash = target;
+    const nq = (pl.talks || []).length;
+    flash(closed ? "Case closed!" : `Objective ${i + 1} solved · ${pl.docs.length} new file${pl.docs.length === 1 ? "" : "s"}${nq ? ` · ${nq} new question${nq === 1 ? "" : "s"}` : ""}`);
+  }
+
+  // ---------- the accusation: the final "Who killed…?" is answered from a lineup ----------
+  function isAccuse(i) { const o = cur && cur.c.objectives[i]; return !!o && i === cur.c.objectives.length - 1 && /^who killed/i.test(o.q); }
+  function nameVariants(n) {
+    const bare = n.replace(/\b(dr|det|sgt|dep|chef|mr|mrs|ms|miss|officer|sheriff)\.?\s+/gi, "").trim(), w = bare.split(/\s+/);
+    return [...new Set([n, bare, w.length > 1 ? `${w[0]} ${w[w.length - 1]}` : bare, w[w.length - 1]])];
+  }
+  function closeAccuse() {
+    const el = $("#accuse"); if (!el) return;
+    el._off?.(); el.remove(); document.body.classList.remove("noscroll");
+    for (const sel of ["#app", ".audio"]) { const x = $(sel); if (x) x.inert = false; }
+    $(".acc-open")?.focus();
+  }
+  function openAccuse(i) {
+    const { c, st } = cur;
+    closeAccuse();
+    const victim = c.title.replace(/^who killed\s*/i, "").replace(/\?$/, "");
+    const el = document.createElement("div");
+    el.className = "accuse"; el.id = "accuse";
+    el.innerHTML = `<div class="acc-box" role="dialog" aria-modal="true" aria-labelledby="acc-h">
+      <button class="acc-x" type="button" aria-label="Close">${icon("x")}</button>
+      <p class="acc-kick">Objective ${i + 1} of ${c.objectives.length} · The final one</p>
+      <h2 id="acc-h">Make your accusation</h2>
+      <p class="acc-q">Who killed ${esc(victim)}? Pick the suspect the evidence points to. A wrong accusation counts as a failed attempt.</p>
+      <div class="acc-line">${c.suspects.map((s, k) => {
+        const w = s.name.split(/\s+/), plate = `${w[w.length - 1]}${w.length > 1 ? ", " + w[0][0] + "." : ""}`.toUpperCase();
+        return `<button type="button" class="acc-sus${st.s.cleared[k] ? " out" : ""}" data-k="${k}" aria-pressed="false">
+          <span class="mug" aria-hidden="true">${s.photo ? `<img src="${esc(s.photo)}" alt="" loading="lazy">` : ""}<span class="placard">${esc(plate)}</span></span>
+          <b>${esc(s.name)}</b><small>${esc(s.role)}${st.s.cleared[k] ? " · ruled out" : ""}</small></button>`;
+      }).join("")}</div>
+      <div class="acc-bar"><p class="acc-msg" aria-live="polite">Choose a suspect.</p><button class="btn gold acc-go" type="button" disabled>Accuse</button></div></div>`;
+    document.body.append(el); document.body.classList.add("noscroll");
+    for (const sel of ["#app", ".audio"]) { const x = $(sel); if (x) x.inert = true; }
+    const msg = $(".acc-msg", el), go = $(".acc-go", el);
+    let pick = -1, busyA = false;
+    const choose = (k) => {
+      if (busyA) return;
+      pick = k;
+      el.querySelectorAll(".acc-sus").forEach((b) => b.setAttribute("aria-pressed", String(+b.dataset.k === k)));
+      msg.textContent = `Accuse ${c.suspects[k].name} of killing ${victim}?`; msg.className = "acc-msg";
+      go.disabled = false; sfx("click");
+    };
+    el.querySelectorAll(".acc-sus").forEach((b) => (b.onclick = () => choose(+b.dataset.k)));
+    $(".acc-x", el).onclick = () => { if (!busyA) closeAccuse(); };
+    const onKey = (e) => { if (e.key === "Escape" && !busyA) closeAccuse(); };
+    document.addEventListener("keydown", onKey); el._off = () => document.removeEventListener("keydown", onKey);
+    go.onclick = async () => {
+      if (pick < 0 || busyA) return;
+      busyA = true; go.disabled = true; el.classList.add("deciding");
+      const S = c.suspects[pick], card = el.querySelector(`.acc-sus[data-k="${pick}"]`);
+      msg.className = "acc-msg"; msg.textContent = "The file goes to the district attorney…"; sfx("paper");
+      const wait = new Promise((r) => setTimeout(r, 1400));
+      let raw = null, used = S.name;
+      for (const v of nameVariants(S.name)) { raw = await tryUnlock(c.objectives[i], v); if (raw) { used = v; break; } }
+      await wait;
+      el.classList.remove("deciding");
+      if (!raw) {
+        const tries = (st.s.tries[i] = (st.s.tries[i] || 0) + 1); st.save();
+        card.classList.add("wrong"); card.setAttribute("aria-pressed", "false"); sfx("wrong");
+        msg.className = "acc-msg bad"; msg.textContent = `The case against ${S.name} falls apart. ${tries >= 3 ? "Take a hint from the Goals page, or look again." : "Go back over the files, or try again."}`;
+        busyA = false; pick = -1; return;
+      }
+      card.classList.add("right"); sfx("sting"); msg.className = "acc-msg ok"; msg.textContent = `${S.name}. The evidence holds.`;
+      await new Promise((r) => setTimeout(r, 1700));
+      closeAccuse();
+      await solveObjective(i, used, raw);
+    };
+    requestAnimationFrame(() => (el.querySelector(".acc-sus:not(.out)") || el.querySelector(".acc-sus")).focus());
   }
 
   function flash(t) {
@@ -857,7 +938,7 @@
   }
   function closeDoc() {
     if ($("#reader").hidden) return;
-    $("#reader").hidden = true; document.body.classList.remove("noscroll"); modalClose(); hitQ = ""; $("#noteit").hidden = true;
+    $("#reader").hidden = true; document.body.classList.remove("noscroll"); modalClose(); hitQ = ""; $("#selbar").hidden = true;
     if (cur) route(true);
   }
   $("#reader").addEventListener("click", (e) => { if (e.target.closest("[data-close]")) closeDoc(); });
@@ -939,7 +1020,7 @@
   }
   function openNotebook() {
     if (!cur) return;
-    nbEl.dataset.case = cur.c.id; nbText.value = cur.st.s.notebook || ""; $("#nb-case").textContent = cur.c.title;
+    nbEl.dataset.case = cur.c.id; nbText.value = cur.st.s.notebook || ""; $("#nb-case").textContent = cur.c.title; renderTl();
     nbEl.hidden = false; document.body.classList.add("nb-open"); syncNbBtns(); fitNb(); sfx("paper", 0.5);
   }
   function closeNotebook() {
@@ -962,7 +1043,7 @@
   addEventListener("pagehide", saveNb);
   if (window.visualViewport) { visualViewport.addEventListener("resize", fitNb); visualViewport.addEventListener("scroll", fitNb); }
   function placeNoteBtn() {
-    const b = $("#noteit"), sel = getSelection(), inReader = !$("#reader").hidden, doc = inReader ? $("#reader-doc") : $("#chat");
+    const b = $("#selbar"), sel = getSelection(), inReader = !$("#reader").hidden, doc = inReader ? $("#reader-doc") : $("#chat");
     const ok = doc && $("#picker").hidden && sel && sel.rangeCount && !sel.isCollapsed && doc.contains(sel.anchorNode) && doc.contains(sel.focusNode) && sel.toString().trim().length > 1;
     if (!ok) { b.hidden = true; return; }
     const S = !inReader && cur && cur.c.suspects[talkSi];
@@ -975,12 +1056,85 @@
     b.style.top = Math.min(innerHeight - b.offsetHeight - 8, r.bottom + gap) + "px";
   }
   document.addEventListener("selectionchange", placeNoteBtn);
-  addEventListener("scroll", () => { if (!$("#noteit").hidden) placeNoteBtn(); }, { passive: true });
-  document.addEventListener("scroll", (e) => { if (e.target && e.target.id === "chat" && !$("#noteit").hidden) placeNoteBtn(); }, { capture: true, passive: true });
-  $(".reader-box", $("#reader")).addEventListener("scroll", () => { if (!$("#noteit").hidden) placeNoteBtn(); });
+  addEventListener("scroll", () => { if (!$("#selbar").hidden) placeNoteBtn(); }, { passive: true });
+  document.addEventListener("scroll", (e) => { if (e.target && e.target.id === "chat" && !$("#selbar").hidden) placeNoteBtn(); }, { capture: true, passive: true });
+  $(".reader-box", $("#reader")).addEventListener("scroll", () => { if (!$("#selbar").hidden) placeNoteBtn(); });
   $("#noteit").innerHTML = `${icon("notebook")} Note it`;
-  $("#noteit").addEventListener("pointerdown", (e) => e.preventDefault());
-  $("#noteit").onclick = () => { if (noteSel) noteIt(noteSel.text, noteSel.src); getSelection().removeAllRanges(); $("#noteit").hidden = true; };
+  $("#addtime").innerHTML = `${icon("log")} Timeline`;
+  $("#selbar").addEventListener("pointerdown", (e) => e.preventDefault());
+  $("#noteit").onclick = () => { if (noteSel) noteIt(noteSel.text, noteSel.src); getSelection().removeAllRanges(); $("#selbar").hidden = true; };
+  $("#addtime").onclick = () => { if (noteSel) tlPrefill(noteSel.text, noteSel.src); getSelection().removeAllRanges(); $("#selbar").hidden = true; };
+
+  // ---------- timeline: the notebook's second page ----------
+  const TL_RE = /\b(\d{1,2})\s*[:.]\s*(\d{2})(?!\d)\s*(a\.?\s?m\b\.?|p\.?\s?m\b\.?)?|\b(midnight|noon)\b/i;
+  let tlAp = "PM", tlSrc = "";
+  function tlParse(text) {
+    const m = String(text || "").match(TL_RE); if (!m) return null;
+    if (m[4]) return { h: 12, m: 0, ap: /noon/i.test(m[4]) ? "PM" : "AM" };
+    let h = +m[1], mi = +m[2], ap = m[3] ? (/^a/i.test(m[3]) ? "AM" : "PM") : null;
+    if (mi > 59 || h > 23) return null;
+    if (h > 12) { h -= 12; ap = "PM"; } else if (h === 0) { h = 12; ap = "AM"; }
+    if (!ap) ap = h === 12 || h < 6 ? "AM" : "PM";   // these cases happen at night
+    return { h, m: mi, ap };
+  }
+  // the case "day" runs noon to noon, so 11:50 PM sorts before 12:10 AM
+  const tlMin = (e) => ((e.h % 12) + (e.ap === "PM" ? 12 : 0)) * 60 + e.m;
+  const tlKey = (e) => (tlMin(e) - 720 + 1440) % 1440;
+  const tlFmt = (e) => `${e.h}:${String(e.m).padStart(2, "0")}`;
+  const gapFmt = (d) => d < 60 ? `${d} min` : `${Math.floor(d / 60)} h${d % 60 ? ` ${d % 60} min` : ""}`;
+  function tlSetAp(ap) { tlAp = ap; document.querySelectorAll(".tl-ap button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.ap === ap))); }
+  function nbShow(pg) {
+    $("#nbt-notes").setAttribute("aria-selected", String(pg === "notes")); $("#nbt-time").setAttribute("aria-selected", String(pg === "time"));
+    nbText.hidden = pg !== "notes"; $("#nb-time").hidden = pg !== "time";
+    if (pg === "time") renderTl();
+  }
+  function renderTl() {
+    const L = (cur && cur.st.s.timeline) || [];
+    $("#nb-n").textContent = L.length ? String(L.length) : "";
+    const items = [...L].sort((a, b) => tlKey(a) - tlKey(b) || a.at - b.at);
+    $("#tl-list").innerHTML = items.length ? items.map((e, k) => {
+      const prev = items[k - 1], d = prev ? tlKey(e) - tlKey(prev) : -1;
+      const gap = !prev ? "" : d === 0 ? `<li class="tl-gap same" aria-hidden="true">same time</li>` : `<li class="tl-gap" aria-hidden="true">${gapFmt(d)} later</li>`;
+      return gap + `<li class="tl-ev"><time>${tlFmt(e)}<small>${e.ap}</small></time><div class="tl-body"><p>${esc(e.what)}</p>${e.src ? `<cite>${esc(e.src)}</cite>` : ""}</div><button type="button" class="tl-del" data-id="${e.id}" aria-label="Remove ${tlFmt(e)} ${e.ap}">${icon("x")}</button></li>`;
+    }).join("") : `<li class="tl-empty">No events yet. Select a time in any file or interview and tap <b>Timeline</b>, or type one in above. Events sort themselves, and the gaps between them show how much time passed.</li>`;
+  }
+  function tlPrefill(text, src) {
+    if (!cur) return;
+    if (nbEl.hidden) openNotebook();
+    nbShow("time");
+    const t = tlParse(text), what = text.replace(/\s+/g, " ").trim().replace(/^[A-Z][A-Z .'-]{1,20}:\s*/, "");
+    $("#tl-t").value = t ? tlFmt(t) : ""; if (t) tlSetAp(t.ap);
+    $("#tl-what").value = what.length > 140 ? what.slice(0, 137) + "…" : what;
+    tlSrc = src || ""; $("#tl-src").textContent = tlSrc ? `From: ${tlSrc}` : ""; $("#tl-src").hidden = !tlSrc;
+    $("#tl-msg").textContent = t ? "Check the time and the note, then tap Add." : "No time in that text. Type the time, then tap Add.";
+    $("#tl-msg").className = "tl-msg";
+    if (!t) $("#tl-t").focus({ preventScroll: true });
+    nbEl.classList.remove("got"); void nbEl.offsetWidth; nbEl.classList.add("got");
+  }
+  $("#nbt-notes").onclick = () => nbShow("notes");
+  $("#nbt-time").onclick = () => nbShow("time");
+  document.querySelectorAll(".tl-ap button").forEach((b) => (b.onclick = () => tlSetAp(b.dataset.ap)));
+  $("#tl-t").addEventListener("input", (e) => { const t = tlParse(e.target.value.length === 4 && /^\d{4}$/.test(e.target.value) ? e.target.value.slice(0, 2) + ":" + e.target.value.slice(2) : e.target.value); if (t && /[ap]/i.test(e.target.value)) tlSetAp(t.ap); });
+  $("#tl-add").onsubmit = (e) => {
+    e.preventDefault();
+    if (!cur) return;
+    let raw = $("#tl-t").value.trim(); if (/^\d{3,4}$/.test(raw)) raw = raw.slice(0, -2) + ":" + raw.slice(-2);
+    const t = tlParse(raw), msg = $("#tl-msg");
+    if (!t) { msg.className = "tl-msg bad"; msg.textContent = "Type a time like 10:21."; $("#tl-t").focus(); return; }
+    const h = +raw.split(/[:.]/)[0], ap = h > 12 || h === 0 ? t.ap : tlAp;
+    const what = $("#tl-what").value.trim() || "(no note)";
+    const L = (cur.st.s.timeline ||= []);
+    if (L.length >= 200) { msg.className = "tl-msg bad"; msg.textContent = "The timeline is full. Remove a few events first."; return; }
+    L.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), h: t.h, m: t.m, ap, what: what.slice(0, 140), src: tlSrc, at: Date.now() });
+    cur.st.save(); sfx("pin", 0.6);
+    $("#tl-t").value = ""; $("#tl-what").value = ""; tlSrc = ""; $("#tl-src").hidden = true;
+    msg.className = "tl-msg"; msg.textContent = `Added ${t.h}:${String(t.m).padStart(2, "0")} ${ap}.`;
+    renderTl();
+  };
+  $("#tl-list").onclick = (e) => {
+    const b = e.target.closest(".tl-del"); if (!b || !cur) return;
+    cur.st.s.timeline = (cur.st.s.timeline || []).filter((x) => x.id !== b.dataset.id); cur.st.save(); renderTl();
+  };
 
   $("#prev").onclick = () => { if (openIdx > 0) { openIdx--; showDoc(); } };
   $("#next").onclick = () => { if (openIdx < viewList.length - 1) { openIdx++; showDoc(); } };
@@ -1012,7 +1166,7 @@
   }
   addEventListener("hashchange", () => {
     if (!$("#zoom").hidden) closeZoom();
-    $("#noteit").hidden = true;
+    $("#selbar").hidden = true; closeAccuse();
     if (!$("#notebook").hidden && (!cur || location.hash.split("/")[1] !== cur.c.id)) closeNotebook();
     if (!$("#reader").hidden) { $("#reader").hidden = true; document.body.classList.remove("noscroll"); modalClose(); }
     if (!$("#picker").hidden) closePicker();

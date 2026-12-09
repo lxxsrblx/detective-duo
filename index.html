@@ -25,11 +25,20 @@
   <button class="zoom-x" id="zoom-x" type="button" aria-label="Close photo"></button>
 </div>
 <aside id="notebook" class="notebook" hidden aria-label="Notebook">
-  <div class="nb-head"><span class="nb-title">Notebook</span><span class="nb-case" id="nb-case"></span><button class="nb-x" id="nb-x" type="button" aria-label="Close notebook"></button></div>
+  <div class="nb-head"><div class="nb-tabs" role="tablist" aria-label="Notebook pages"><button type="button" role="tab" id="nbt-notes" aria-selected="true" aria-controls="nb-text">Notes</button><button type="button" role="tab" id="nbt-time" aria-selected="false" aria-controls="nb-time">Timeline<b class="nb-n" id="nb-n"></b></button></div><span class="nb-case" id="nb-case"></span><button class="nb-x" id="nb-x" type="button" aria-label="Close notebook"></button></div>
   <textarea id="nb-text" spellcheck="false" aria-label="Your notes" placeholder="Times, names, sums: anything worth keeping. Select text in a file and tap Note it to copy it here."></textarea>
+  <div id="nb-time" class="nb-time" role="tabpanel" aria-labelledby="nbt-time" hidden>
+    <form id="tl-add" class="tl-add" autocomplete="off">
+      <div class="tl-row"><input id="tl-t" inputmode="numeric" placeholder="hh:mm" maxlength="5" aria-label="Time, hh:mm"><span class="tl-ap" role="group" aria-label="AM or PM"><button type="button" data-ap="AM" aria-pressed="false">AM</button><button type="button" data-ap="PM" aria-pressed="true">PM</button></span><button class="btn small gold" type="submit">Add</button></div>
+      <input id="tl-what" maxlength="140" placeholder="What happened at that time?" aria-label="What happened">
+      <p class="tl-src" id="tl-src" hidden></p>
+      <p class="tl-msg" id="tl-msg" aria-live="polite"></p>
+    </form>
+    <ol id="tl-list" class="tl-list"></ol>
+  </div>
   <div class="nb-foot">Saved on this device</div>
 </aside>
-<button id="noteit" class="noteit" type="button" hidden>Note it</button>
+<div id="selbar" class="selbar" hidden><button id="noteit" type="button">Note it</button><button id="addtime" type="button">Timeline</button></div>
 <div id="picker" class="reader" hidden>
   <div class="reader-bg" data-pclose></div>
   <div class="reader-box picker-box" role="dialog" aria-modal="true" aria-label="Present evidence">
