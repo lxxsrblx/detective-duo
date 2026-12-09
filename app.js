@@ -168,17 +168,39 @@
         <div class="topline"><a class="back" href="#/">← Archive</a><span class="topright"><button class="btn small" id="share" aria-label="Share progress">${icon("share")}<span class="lbl"> Share progress</span></button><span class="caseno">CASE No. ${esc(c.caseNo || "")}</span></span></div>
         <h1>${esc(c.title)}</h1><p class="meta">${esc(c.tagline)}</p>
         <div class="progress"><ol class="steps">${c.objectives.map((_, i) => `<li class="${i < n ? "on" : ""}" title="Objective ${i + 1}"></li>`).join("")}</ol>
-          <span class="meta">${closed ? "CASE CLOSED" : `${n} of ${t} objectives solved`}</span>${role() !== "solo" ? `<a class="rolechip" href="#/${id}/briefing" title="Change how you're playing">Detective ${role()}</a>` : ""}</div>
+          <span class="meta">${closed ? "CASE CLOSED" : `${n} of ${t} objectives solved`}</span>${role() !== "solo" ? `<button type="button" class="rolechip" id="rolechip" title="Change how you're playing">Detective ${role()}</button>` : ""}</div>
       </header>
       <nav class="tabs" aria-label="Case sections">${TAB_UI.map(([k, ic, l, pp]) => `<a href="#/${id}/${k}" class="${k === shownTab ? "on" : ""}"><span class="ti" aria-hidden="true">${ic}</span><span class="tl">${l}</span>${pp}</a>`).join("")}</nav>
       <main class="wrap rise ${tab === "board" ? "wide" : ""}" id="pane"></main>
       <footer><button class="link" id="reset">Reset this case</button></footer>`;
     $("#reset").onclick = () => { if (confirm("Wipe ALL progress for this case on this device?")) { localStorage.removeItem(st.K); cur = null; caseView(id, "briefing"); } };
     $("#share").onclick = () => openSync();
+    if ($("#rolechip")) $("#rolechip").onclick = () => openMode(true);
     const pane = $("#pane");
     ({ briefing, evidence, suspects, board, objectives }[tab] || ((p) => talkView(p, +sub)))(pane);
     if (!keepScroll) scrollTo(0, 0);
     if (syncCode) openSync(syncCode);
+    else if (!closed && !st.s.modeSet && !n && !st.s.keys.length && !Object.keys(st.s.read).length) openMode(false);
+  }
+
+  // ---------- "How are you playing?" screen, shown when a case is first opened ----------
+  function openMode(fromChip) {
+    const { c, st } = cur, cur0 = role();
+    document.getElementById("mode")?.remove();
+    const OPTS = [["solo", "Solo", "You read every file yourself."], ["A", "Detective A", "Two of you, two phones. You hold half the files."], ["B", "Detective B", "Two of you, two phones. You hold the other half."]];
+    const el = document.createElement("div");
+    el.className = "reader"; el.id = "mode";
+    el.innerHTML = `<div class="reader-bg"></div><div class="reader-box mode-box" role="dialog" aria-modal="true" aria-labelledby="mode-h">
+      <p class="caseno">CASE No. ${esc(c.caseNo || "")}</p><h3 id="mode-h">How are you playing?</h3><p class="meta">${esc(c.title)}</p>
+      <div class="duo-opts" role="radiogroup" aria-label="How are you playing?">${OPTS.map(([k, t, d]) => `<button type="button" class="duo-opt ${fromChip && cur0 === k ? "on" : ""}" role="radio" aria-checked="${fromChip && cur0 === k}" data-role="${k}"><b>${t}</b><span>${d}</span></button>`).join("")}</div>
+      <p class="meta mode-note">Playing as a pair? One picks A, the other B. You each read your files aloud and solve it together. You can change this later from the briefing.</p></div>`;
+    const done = (r) => { document.removeEventListener("keydown", onKey); el.remove(); st.s.role = r; st.s.modeSet = true; st.save(); sfx("pin", 0.8); route(true); };
+    const onKey = (e) => { if (e.key === "Escape") done(fromChip ? cur0 : "solo"); };
+    el.querySelectorAll(".duo-opt").forEach((b) => (b.onclick = () => done(b.dataset.role)));
+    el.querySelector(".reader-bg").onclick = () => done(fromChip ? cur0 : "solo");
+    document.addEventListener("keydown", onKey);
+    document.body.appendChild(el);
+    el.querySelector(".duo-opt").focus();
   }
 
   function briefing(p) {
@@ -205,7 +227,7 @@
         <h3>Case summary</h3><dl>${(c.facts || []).map((f) => `<dt>${esc(f.k)}</dt><dd>${esc(f.v)}</dd>`).join("")}</dl></aside>
       <div><h2 class="sect">The Case</h2><p class="glance"><span>${c.objectives.length} objectives</span><span>${c.docs0.length} files to start</span><span>${c.suspects.length} suspects</span></p><div class="prose">${c.briefing}</div></div></div>` +
       (last ? `<div class="closed-box"><h2>Case Closed</h2>${last.epilogue}${stats}</div>` : nextCard + modeCard);
-    p.querySelectorAll(".duo-opt").forEach((b) => (b.onclick = () => { st.s.role = b.dataset.role; st.save(); sfx("pin", 0.8); route(true); }));
+    p.querySelectorAll(".duo-opt").forEach((b) => (b.onclick = () => { st.s.role = b.dataset.role; st.s.modeSet = true; st.save(); sfx("pin", 0.8); route(true); }));
   }
 
   let filter = "All", query = "";
