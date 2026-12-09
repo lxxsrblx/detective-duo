@@ -23,8 +23,10 @@ jobs:
           node-version: 22
       - name: Smoke test
         run: node tools/check.mjs
+      - name: List files for offline play
+        run: node tools/precache.mjs
       - name: Cache-bust assets
-        run: sed -i "s/__V__/${GITHUB_SHA}/g" index.html
+        run: sed -i "s/__V__/${GITHUB_SHA}/g" index.html sw.js
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

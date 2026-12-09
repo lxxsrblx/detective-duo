@@ -7,12 +7,20 @@
 <title>Detective Duo · Cold Case Files</title>
 <script>window.V="__V__"</script>
 <link rel="stylesheet" href="style.css?v=__V__">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="assets/icons/favicon-32.png">
+<link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Detective Duo">
 </head>
 <body>
 <div class="audio" role="group" aria-label="Settings"><button id="menu-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="menu" aria-label="Settings"></button>
   <div id="menu" class="menu" role="menu" aria-label="Settings" hidden>
     <button id="sfx-toggle" class="mi" type="button" role="menuitemcheckbox" aria-checked="true"></button>
     <button id="amb-toggle" class="mi" type="button" role="menuitemcheckbox" aria-checked="false"></button>
+    <button id="menu-install" class="mi" type="button" role="menuitem" hidden></button>
     <button id="menu-reset" class="mi danger" type="button" role="menuitem" hidden></button>
   </div>
 </div>

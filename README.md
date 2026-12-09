@@ -17,3 +17,10 @@ Cold case files for two. Static site, hosted on GitHub Pages. No server, no acco
 so later documents genuinely can't be read until the right answer is entered. Keep your own backup of `cases-src/`.
 
 Preview locally: `python3 -m http.server` then open http://localhost:8000
+
+## Installable, works offline
+
+`manifest.webmanifest` + `sw.js` make it an installable app (home-screen icon, full screen). On deploy,
+`tools/precache.mjs` writes every file under `cases/` and `assets/` into `sw.js`, and the commit id is stamped
+in as the cache version, so the installed app saves the whole archive and refreshes it after each push.
+Nothing to do by hand when you add a case or an image. App icons live in `assets/icons/`.

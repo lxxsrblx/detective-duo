@@ -918,7 +918,12 @@
   // the room strip on the archive page
   function liveHome() {
     const el = $("#homelive"); if (!el) return;
-    if (!live) { el.innerHTML = `<button type="button" class="btn small" id="home-live">${icon("share")} Play together</button>`; $("#home-live").onclick = () => openSync(); return; }
+    if (!live) {
+      el.innerHTML = `<button type="button" class="btn small" id="home-live">${icon("share")} Play together</button>${canInstall() ? `<button type="button" class="btn small" id="home-install">${icon("briefing")} Install the app</button>` : ""}`;
+      $("#home-live").onclick = () => openSync();
+      if ($("#home-install")) $("#home-install").onclick = installApp;
+      return;
+    }
     const p = partner();
     el.innerHTML = `<button type="button" class="livechip ${p ? "on" : ""}" id="home-chip"><i aria-hidden="true"></i>Live · ${live.code}</button>
       <span class="homelive-t">${!p ? "Waiting for your partner" : p.c ? `${pWho(p)} is on <a href="#/${esc(p.c)}">${esc(caseName(p.c))} →</a>` : `${pWho(p)} is in the archive`}</span>`;
@@ -1331,6 +1336,7 @@
     if (!v) return;
     const r = menuBtn.getBoundingClientRect();
     menuEl.classList.toggle("up", r.top > innerHeight / 2);
+    installItem();
     const rs = $("#menu-reset"); rs.hidden = !cur;
     if (cur) rs.innerHTML = `${icon("reset")}<span class="mi-l">Reset this case</span>`;
     menuEl.querySelector(".mi:not([hidden])")?.focus({ preventScroll: true });
@@ -1343,6 +1349,26 @@
     const { c, st } = cur;
     if (confirm(`Start "${c.title}" over? All progress for this case on this device will be wiped.`)) { localStorage.removeItem(st.K); cur = null; caseView(c.id, "briefing"); }
   };
+
+  // ---------- install as an app + offline ----------
+  // Chrome/Edge/Android hand us an install prompt; iPhone and iPad install from the Share sheet instead.
+  let installEvt = null;
+  const standalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+  const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installEvt = e; installItem(); liveHome(); });
+  addEventListener("appinstalled", () => { installEvt = null; installItem(); liveHome(); flash("Installed. Detective Duo is on your home screen."); });
+  const canInstall = () => !standalone() && (!!installEvt || isIOS());
+  function installItem() {
+    const it = $("#menu-install"); if (!it) return;
+    it.hidden = !canInstall();
+    it.innerHTML = `${icon("briefing")}<span class="mi-l">Install the app</span>`;
+  }
+  async function installApp() {
+    if (installEvt) { const e = installEvt; installEvt = null; e.prompt(); const r = await e.userChoice.catch(() => null); if (r?.outcome !== "accepted") installEvt = null; installItem(); liveHome(); return; }
+    if (isIOS()) flash("Tap the Share button, then “Add to Home Screen”.");
+  }
+  $("#menu-install").onclick = () => { menuOpen(false); installApp(); };
+  if ("serviceWorker" in navigator && location.protocol !== "file:") addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch((e) => console.warn("offline:", e)));
 
   // ---------- router ----------
   function route(keepScroll) {

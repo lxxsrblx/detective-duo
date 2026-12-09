@@ -10,7 +10,7 @@ const errors = [];
 const err = (m) => errors.push(m);
 const exists = (p) => access(path.join(root, p)).then(() => true, () => false);
 
-for (const f of ["app.js", "sound.js", "icons.js"]) {
+for (const f of ["app.js", "sound.js", "icons.js", "sw.js"]) {
   try { execFileSync(process.execPath, ["--check", path.join(root, f)], { stdio: "pipe" }); }
   catch (e) { err(`${f}: syntax error\n${e.stderr}`); }
 }
