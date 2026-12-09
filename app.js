@@ -297,24 +297,29 @@
   function suspects(p) {
     const { c, st } = cur;
     p.innerHTML = `<h2 class="sect"><span class="tape">Suspects &amp; Interviews</span></h2>
-      <p class="meta">Question them, and when they lie, <b>present evidence</b> to break them. New questions appear as the case opens up.</p><div class="cards">` +
+      <p class="meta">Question them, and when they lie, <b>present evidence</b> to break them. New questions appear as the case opens up.</p><div class="cards lineup">` +
       c.suspects.map((s, i) => {
         const T = talkState(i), q = askable(i).length, out = st.s.cleared[i];
         const lies = cur.talks[i].filter((it) => it.lie), done = lies.filter((it) => T.cracked[it.id]).length;
+        const parts = s.name.split(/\s+/), plate = `${parts[parts.length - 1]}${parts.length > 1 ? ", " + parts[0][0] + "." : ""}`.toUpperCase();
         return `<div class="card sus ${out ? "out" : ""}" style="--h:${(i * 47 + 18) % 360}">
-          <div class="mug" aria-hidden="true">${s.photo ? `<img src="${esc(s.photo)}" alt="" loading="lazy">` : '<svg viewBox="0 0 64 64"><circle cx="32" cy="24" r="12"/><path d="M8 64c2-18 14-24 24-24s22 6 24 24z"/></svg>'}${out ? '<span class="cleared">CLEARED</span>' : ""}</div>
-          <div class="who"><h3>${esc(s.name)}</h3><p class="role">${esc(s.role)}</p></div>
+          <a class="sus-open" href="#/${c.id}/talk/${i}" aria-label="Interview ${esc(s.name)}">
+            <span class="mug" aria-hidden="true">${s.photo ? `<img src="${esc(s.photo)}" alt="" loading="lazy">` : '<svg viewBox="0 0 64 64"><circle cx="32" cy="24" r="12"/><path d="M8 64c2-18 14-24 24-24s22 6 24 24z"/></svg>'}<span class="placard">${esc(plate)}<small>${esc(c.caseNo || "")}-${String(i + 1).padStart(2, "0")}</small></span>${out ? '<span class="cleared">Cleared</span>' : ""}</span>
+            <div class="who"><h3>${esc(s.name)}</h3><p class="role">${esc(s.role)}</p></div>
+            <span class="status">${q ? `<b class="pip">${q}</b> new question${q > 1 ? "s" : ""}` : "No new questions"}${lies.length ? ` · <span class="${done === lies.length ? "ok" : ""}">${done}/${lies.length} lies cracked</span>` : ""}</span>
+            <span class="chev" aria-hidden="true">›</span>
+          </a>
           <p class="note">${esc(s.note)}</p>
-          <p class="status">${q ? `<b class="pip">${q}</b> new question${q > 1 ? "s" : ""}` : "No new questions"}${lies.length ? ` · <span class="${done === lies.length ? "ok" : ""}">${done}/${lies.length} lies cracked</span>` : ""}</p>
-          <div class="row"><a class="btn small gold" href="#/${c.id}/talk/${i}">Interview</a>
-          <button class="btn small" data-i="${i}">${out ? "Put back" : "Rule out"}</button></div></div>`;
+          <div class="row"><a class="btn small gold" href="#/${c.id}/talk/${i}" tabindex="-1" aria-hidden="true">Interview</a></div>
+          <button class="clr" type="button" data-i="${i}" aria-pressed="${out ? "true" : "false"}" aria-label="${out ? `Put ${esc(s.name)} back on the list` : `Rule out ${esc(s.name)}`}">${out ? `${icon("check")} Cleared` : "Rule out"}</button></div>`;
       }).join("") + `</div>`;
     p.onclick = (e) => { const b = e.target.closest("button[data-i]"); if (!b) return; st.s.cleared[b.dataset.i] = !st.s.cleared[b.dataset.i]; st.save(); suspects(p); };
   }
 
   // ---------- interview ----------
-  let busy = false, freshCrack = false;
+  let busy = false, freshCrack = false, talkSi = -1;
   function talkView(p, si) {
+    talkSi = +si;
     const { c, st } = cur;
     const S = c.suspects[si];
     if (!S) return (location.hash = `#/${c.id}/suspects`);
@@ -334,7 +339,7 @@
     };
     const qs = askable(si);
     p.innerHTML = `<a class="back" href="#/${c.id}/suspects">← All suspects</a>
-      <div class="talkhead">${S.photo ? `<img class="avatar" src="${esc(S.photo)}" alt="">` : ""}<div><h2>${esc(S.name)}</h2><p class="meta">${esc(S.role)}</p>${lies.length ? `<p class="tally ${cracked === lies.length ? "full" : ""}"><span class="pips" aria-hidden="true">${lies.map((it) => `<i class="${T.cracked[it.id] ? "on" : ""}"></i>`).join("")}</span>${cracked} of ${lies.length} lies cracked</p>` : ""}</div></div>
+      <div class="talkhead">${S.photo ? `<img class="avatar" src="${esc(S.photo)}" alt="">` : ""}<div><h2>${esc(S.name)}</h2><p class="meta">${esc(S.role)}</p>${S.note ? `<p class="claim">${esc(S.note)}</p>` : ""}${lies.length ? `<p class="tally ${cracked === lies.length ? "full" : ""}"><span class="pips" aria-hidden="true">${lies.map((it) => `<i class="${T.cracked[it.id] ? "on" : ""}"></i>`).join("")}</span>${cracked} of ${lies.length} lies cracked</p>` : ""}</div></div>
       <div class="tx-head" aria-hidden="true"><span>Transcript of interview</span><span>Subject: ${esc(S.name)}</span></div>
       <div class="chat transcript${freshCrack ? " shake" : ""}" id="chat" aria-live="polite">${T.log.map((m, k) => bubble(freshCrack && k === T.log.length - 1 ? { ...m, fresh: true } : m)).join("")}</div>
       <div class="ask">
@@ -399,7 +404,8 @@
 
   // ---------- evidence picker (for interviews) ----------
   function openPicker(cb) {
-    const list = [...cur.docs].sort((a, b) => b.stage - a.stage);
+    const list = [...cur.docs].sort((a, b) => b.stage - a.stage), w = cur.st.s.stats.wrong;
+    $("#picker-note").innerHTML = `Pick the file that proves them wrong. <b>A wrong pick costs rank</b>: Inspector allows 3, Detective 8. <span class="${w > 3 ? "over" : ""}">Wrong picks so far: ${w}</span>`;
     $("#picker-list").innerHTML = list.map((d) => held(d) ? `<button class="file" data-t="${esc(d.title)}">${icoOf(d)}<span class="ft"><b>${esc(d.title)}</b><small>${KIND[d.kind] || ""} · ${d.meta}</small></span></button>` : `<button class="file locked" data-locked="1"><span class="ico">${icon("lock")}</span><span class="ft"><b>${esc(d.title)}</b><small>Held by Detective ${d.owner}. They can present it.</small></span></button>`).join("");
     $("#picker").hidden = false; document.body.classList.add("noscroll"); modalOpen($("#picker"));
     $("#picker-list").onclick = (e) => { const f = e.target.closest(".file"); if (!f) return; if (f.dataset.locked) return flash(partnerMsg()); const t = f.dataset.t; closePicker(); cb(t); };
@@ -794,11 +800,12 @@
   addEventListener("pagehide", saveNb);
   if (window.visualViewport) { visualViewport.addEventListener("resize", fitNb); visualViewport.addEventListener("scroll", fitNb); }
   function placeNoteBtn() {
-    const b = $("#noteit"), sel = getSelection(), doc = $("#reader-doc");
-    const ok = !$("#reader").hidden && sel && sel.rangeCount && !sel.isCollapsed && doc.contains(sel.anchorNode) && doc.contains(sel.focusNode) && sel.toString().trim().length > 1;
+    const b = $("#noteit"), sel = getSelection(), inReader = !$("#reader").hidden, doc = inReader ? $("#reader-doc") : $("#chat");
+    const ok = doc && $("#picker").hidden && sel && sel.rangeCount && !sel.isCollapsed && doc.contains(sel.anchorNode) && doc.contains(sel.focusNode) && sel.toString().trim().length > 1;
     if (!ok) { b.hidden = true; return; }
-    noteSel = { text: sel.toString(), src: viewList[openIdx] ? viewList[openIdx].title : "" };
-    const r = sel.getRangeAt(0).getBoundingClientRect(), box = $(".reader-box", $("#reader")).getBoundingClientRect();
+    const S = !inReader && cur && cur.c.suspects[talkSi];
+    noteSel = { text: sel.toString(), src: inReader ? (viewList[openIdx] ? viewList[openIdx].title : "") : S ? `Interview: ${S.name}` : "Interview" };
+    const r = sel.getRangeAt(0).getBoundingClientRect(), box = (inReader ? $(".reader-box", $("#reader")) : doc).getBoundingClientRect();
     if (r.bottom < box.top || r.top > box.bottom) { b.hidden = true; return; }
     b.hidden = false;
     const bw = b.offsetWidth, gap = matchMedia("(pointer: coarse)").matches ? 34 : 10;
@@ -806,6 +813,8 @@
     b.style.top = Math.min(innerHeight - b.offsetHeight - 8, r.bottom + gap) + "px";
   }
   document.addEventListener("selectionchange", placeNoteBtn);
+  addEventListener("scroll", () => { if (!$("#noteit").hidden) placeNoteBtn(); }, { passive: true });
+  document.addEventListener("scroll", (e) => { if (e.target && e.target.id === "chat" && !$("#noteit").hidden) placeNoteBtn(); }, { capture: true, passive: true });
   $(".reader-box", $("#reader")).addEventListener("scroll", () => { if (!$("#noteit").hidden) placeNoteBtn(); });
   $("#noteit").innerHTML = `${icon("notebook")} Note it`;
   $("#noteit").addEventListener("pointerdown", (e) => e.preventDefault());
@@ -841,6 +850,7 @@
   }
   addEventListener("hashchange", () => {
     if (!$("#zoom").hidden) closeZoom();
+    $("#noteit").hidden = true;
     if (!$("#notebook").hidden && (!cur || location.hash.split("/")[1] !== cur.c.id)) closeNotebook();
     if (!$("#reader").hidden) { $("#reader").hidden = true; document.body.classList.remove("noscroll"); modalClose(); }
     if (!$("#picker").hidden) closePicker();
