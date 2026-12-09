@@ -421,7 +421,7 @@
   }
   function hearMiss(si, doc, k, by) {
     const file = cur.docs.find((f) => f.id === doc);
-    if (!file || !cur.c.suspects[si] || talkState(+si).miss?.[doc] !== undefined) return false;
+    if (!file || !isSuspect(si) || talkState(+si).miss?.[doc] !== undefined) return false;
     const T = openTalk(si); (T.miss ||= {})[doc] = k; T.log.push({ t: "p", text: file.title, by }, missLine(+si, k));
     return true;
   }
@@ -668,7 +668,7 @@
     }
     function drop(ref) { board.dragging = null; stampPin(ref); st.save(); sendDrag(ref, true); }
     board.theirs = (m, who) => {
-      if (!boardEl.isConnected || m.c !== c.id || !byRef[m.r] || m.r === board.dragging) return;
+      if (!boardEl.isConnected || m.c !== c.id || !Object.hasOwn(byRef, m.r) || m.r === board.dragging || !(isFinite(m.x) && isFinite(m.v))) return;
       B.pins[m.r] = { x: +m.x, py: m.v * rowH() };
       const el = pinEl(m.r); trayMark(); place(m.r); strings();
       el.dataset.by = who; el.classList.add("theirs"); clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove("theirs"), 900);
@@ -977,6 +977,11 @@
   // The wall: x is a share of its width, v counts rows down, so a phone and a desktop mean the same spot.
   // Whoever touched a pin (or a note) last wins, so every change carries its time.
   const rowH = () => (innerWidth <= 620 ? 136 : 190) * textScale();
+  // Whatever arrives from the other phone is checked before it's used as a name for something: anyone with a room
+  // code or a progress link can send one, and a name like "__proto__" would reach into the browser's own objects.
+  const isDocId = (id) => /^\d+-\d+$/.test(id);
+  const isRef = (r) => typeof r === "string" && (r.startsWith("d:") || r.startsWith("s:"));
+  const isSuspect = (si) => /^\d+$/.test(si) && +si < cur.c.suspects.length;
   const stampPin = (ref) => { const B = cur.st.s.board; if (B.pins[ref]) { (B.t ||= {})[ref] = Date.now(); delete B.gone?.[ref]; } else (B.gone ||= {})[ref] = Date.now(); };
   const spotOf = (p) => (p.py == null ? [] : [+p.x.toFixed(3), +(p.py / rowH()).toFixed(2)]);
   function wallOut() {
@@ -987,6 +992,7 @@
   function wallIn(list) {
     const B = cur.st.s.board; let n = 0;
     for (const [r, t, on, x, v] of list || []) {
+      if (!isRef(r) || (on && x != null && !(isFinite(x) && isFinite(v)))) continue;
       const mine = Math.max(B.t?.[r] || 0, B.gone?.[r] || 0), have = B.pins[r];
       if (t < mine || r === board.dragging) continue;
       if (!on) { if (have && t > mine) { delete B.pins[r]; (B.gone ||= {})[r] = t; n++; } continue; }
@@ -1004,7 +1010,7 @@
   function notesIn(list) {
     const got = [];
     for (const [id, who, t, text] of list || []) {
-      if (!/^[ABS]$/.test(who)) continue;
+      if (!/^[ABS]$/.test(who) || !isDocId(id)) continue;
       const by = ((cur.st.s.stickies ||= {})[id] ||= {});
       if (by[who] && by[who][0] >= t) continue;
       by[who] = [t, String(text).slice(0, 120)];
@@ -1078,7 +1084,7 @@
       st.s.keys[i] = key; if (d.t?.[i]) st.s.typed[i] = String(d.t[i]).slice(0, 40);
       cur.payloads[i] = await readStage(c, i, key); rebuild(); got.o++;
     }
-    const itemOf = (e) => { const [si, id] = e.split(":"); return [si, id, cur.talks[si]?.find((q) => q.id === id)]; };
+    const itemOf = (e) => { const [si, id] = String(e).split(":"); return [si, id, isSuspect(si) ? cur.talks[si].find((q) => q.id === id) : undefined]; };
     for (const e of d.q || []) { const [si, , it] = itemOf(e); if (it && hear(si, it)) got.q++; }
     for (const [si, doc, k] of d.m || []) if (hearMiss(si, doc, k)) got.q++;
     for (const e of d.x || []) {
@@ -1435,7 +1441,7 @@
   // players/UID/say = { c, si, q | x+d | d+k, n }  what was just asked or slid across the table
   const liveSay = (si, what) => { if (live && fb && cur) fb.D.update(roomRef(`/players/${fb.uid}`), { say: { c: cur.c.id, si: +si, ...what, n: Date.now() } }).catch(() => {}); };
   async function hearSay(m, p) {
-    if (!cur || cur.c.id !== m.c || !cur.c.suspects[m.si]) return; // the progress code brings it later
+    if (!cur || cur.c.id !== m.c || !isSuspect(m.si)) return; // the progress code brings it later
     const si = m.si, by = p.role === "A" || p.role === "B" ? p.role : undefined, T = talkState(si), before = T.log.length;
     const it = cur.talks[si].find((x) => x.id === (m.q || m.x));
     const added = m.q ? it && hear(si, it, by) : m.x ? it && hearCrack(si, it, by, m.d) : hearMiss(si, m.d, m.k, by);

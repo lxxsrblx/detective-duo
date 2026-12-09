@@ -130,6 +130,9 @@
       ok("and one they put up goes up, where they put it", pinned("d:Second Report") && Math.abs(parseFloat(pinned("d:Second Report").style.top) - 2 * 136 * 1.25) < 40); // rows are a quarter taller at the largest text size
       $$(".trayitem").find((b) => b.dataset.ref === "d:First Report").click(); await wait(900);
       ok("my changes to the wall are sent", mine().w.some((w) => w[0] === "d:First Report" && w[2] === 0));
+      // a tampered code must not reach the browser's own objects
+      await partnerSends({ n: [["__proto__", "A", soon, "x"], ["constructor", "B", soon, "x"]], w: [["__proto__", soon, 1, 0.5, 1]], q: ["__proto__:x", "length:x"], m: [["__proto__", "0-0", 0]] });
+      ok("a tampered code can't touch built-in objects", ({}).A === undefined && ({}).B === undefined && ({}).x === undefined && Object.B === undefined);
       // ---- sticky notes
       await go("evidence"); $$("#files .file:not(.locked)")[0].click(); await wait();
       const doc = $("#reader-doc h3").textContent;
