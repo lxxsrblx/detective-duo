@@ -275,7 +275,7 @@ form input{flex:1;min-width:0;background:var(--bg);border:1px solid #54443a;colo
 .picker-box .btn:not(.small){margin-top:.3rem}
 @media (max-width:620px){.topright .btn.small{padding:.3rem .7rem;font-size:.72rem}.topright{gap:.5rem}}
 
-/* ---------- sound toggles ---------- */
+/* ---------- settings button, bottom corner ---------- */
 .audio{position:fixed;right:.8rem;bottom:.8rem;z-index:30;display:flex;gap:.4rem}
 .audio button{width:2.5rem;height:2.5rem;border-radius:50%;border:1px solid var(--line);background:#130f0ccc;backdrop-filter:blur(6px);color:var(--ink);font-size:1.05rem;cursor:pointer;box-shadow:0 4px 12px #0008;transition:border-color .15s,opacity .15s}
 .audio button:hover{border-color:var(--gold)}
@@ -377,7 +377,7 @@ html{scrollbar-color:#4a3b2e var(--bg)}
   .audio button{width:2.75rem;height:2.75rem}
 }
 
-/* phones: sound buttons live in the header row instead of floating over the text */
+/* phones: the settings button lives in the header row instead of floating over the text */
 @media (max-width:620px){
   .audio{position:absolute;top:.6rem;right:.9rem;bottom:auto;gap:.3rem}
   body:has(.tabs) .audio{bottom:auto}
@@ -1222,7 +1222,7 @@ button.rolechip{border:0;cursor:pointer}
 .tabs a.on .pip.dot{background:#1d1610;box-shadow:none}
 @media (max-width:620px){.tabs a .pip.dot{top:.55rem;left:calc(50% + .65rem)}}
 
-/* settings menu: one button instead of separate sound + rain */
+/* settings menu */
 .audio .menu{position:absolute;right:0;top:calc(100% + .4rem);z-index:2;display:flex;flex-direction:column;min-width:13rem;padding:.3rem;background:#1d1610;border:1px solid #4a3b2e;border-radius:6px;box-shadow:0 12px 30px #000c;animation:rise .15s ease both}
 .audio .menu.up{top:auto;bottom:calc(100% + .4rem)}
 .audio .menu[hidden]{display:none}

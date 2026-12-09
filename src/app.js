@@ -9,7 +9,6 @@
   const norm = (s) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const pick = (a) => a[Math.floor(Math.random() * a.length)];
-  const sfx = (n, v) => { try { window.SFX && window.SFX.play(n, v); } catch { /* sound is optional */ } };
 
   const GROUPS = { report: "Reports", transcript: "Statements", diary: "Personal", letter: "Personal", memo: "Personal", ledger: "Records", log: "Records", form: "Records", list: "Records", map: "Records", news: "Press", photo: "Photos" };
   const ICON = (kind) => window.icon(kind);
@@ -230,7 +229,7 @@
       <p class="caseno">CASE No. ${esc(c.caseNo || "")}</p><h3 id="mode-h">How are you playing?</h3><p class="meta">${esc(c.title)}</p>
       <div class="duo-opts" role="radiogroup" aria-label="How are you playing?">${OPTS.map(([k, t, d]) => `<button type="button" class="duo-opt ${fromChip && cur0 === k ? "on" : ""}" role="radio" aria-checked="${fromChip && cur0 === k}" data-role="${k}"><b>${t}</b><span>${d}</span></button>`).join("")}</div>
       <p class="meta mode-note">Playing as a pair? One picks A, the other B. You each read your files aloud and solve it together. You can change this later from the header.</p></div>`;
-    const done = (r) => { document.removeEventListener("keydown", onKey); el.remove(); st.s.role = r; st.s.modeSet = true; st.save(); sfx("pin", 0.8); route(true); };
+    const done = (r) => { document.removeEventListener("keydown", onKey); el.remove(); st.s.role = r; st.s.modeSet = true; st.save(); route(true); };
     const onKey = (e) => { if (e.key === "Escape") done(fromChip ? cur0 : "solo"); };
     el.querySelectorAll(".duo-opt").forEach((b) => (b.onclick = () => done(b.dataset.role)));
     el.querySelector(".reader-bg").onclick = () => done(fromChip ? cur0 : "solo");
@@ -278,7 +277,6 @@
         <div class="prose">${c.briefing}</div></article></div>` +
       (last ? `<div class="closed-box"><h2>Case Closed</h2>${last.epilogue}${stats}${shareHtml()}${caseStory()}</div>` : "");
     if ($("#wb-x")) $("#wb-x").onclick = () => { cur.back = 0; $(".welcome")?.remove(); };
-    if (firstRead) sfx("paper", 0.6);
     if ($("#share-result")) $("#share-result").onclick = shareResult;
   }
 
@@ -364,7 +362,7 @@
     $("#files").onclick = (e) => { const f = e.target.closest(".file"); if (!f) return; if (f.classList.contains("locked")) {
         const d = cur.docs.find((x) => x.id === f.dataset.id), p = partner();
         if (!p || !d) return flash(partnerMsg());
-        sfx("pin"); return liveSend("ask", d, `Asked ${pWho(p)} to show you "${d.title}"`);
+        return liveSend("ask", d, `Asked ${pWho(p)} to show you "${d.title}"`);
       }
       openDoc(f.dataset.id, query); };
   }
@@ -471,7 +469,7 @@
     freshCrack = false;
     const chat = $("#chat"); const bottom = () => chat.lastElementChild?.scrollIntoView({ block: "nearest" });
     bottom();
-    const type = async () => { chat.insertAdjacentHTML("beforeend", `<div class="msg them typing">${spk(SUR)}<span class="cursor"></span></div>`); bottom(); const iv = setInterval(() => sfx("key", 0.8), 85); await sleep(650); clearInterval(iv); $(".typing", chat)?.remove(); sfx("pop"); };
+    const type = async () => { chat.insertAdjacentHTML("beforeend", `<div class="msg them typing">${spk(SUR)}<span class="cursor"></span></div>`); bottom(); await sleep(650); $(".typing", chat)?.remove(); };
     const lock = (v) => { busy = v; p.querySelectorAll("button").forEach((b) => (b.disabled = v)); };
     const again = () => { if (location.hash.endsWith(`/talk/${si}`)) talkView($("#pane"), si); };
 
@@ -485,18 +483,17 @@
       await type(); T.log.push({ t: "a", text: it.a }); st.save(); busy = false; again();
     };
     $("#present").onclick = () => { if (!busy) openPicker(async (title) => {
-      lock(true); sfx("paper");
+      lock(true);
       const by = role() === "solo" ? undefined : role(), exhibit = cur.docs.find((d) => d.title === title)?.id;
       T.log.push({ t: "p", text: title, by }); chat.insertAdjacentHTML("beforeend", bubble({ t: "p", text: title, by })); bottom();
       await type();
       const h = await sha(title), lies = cur.talks[si].filter((it) => it.lie);
       const hit = lies.find((it) => T.asked[it.id] && !T.cracked[it.id] && it.lie.proof.includes(h));
-      if (hit) { liveSay(si, { x: hit.id, d: exhibit }); T.cracked[hit.id] = true; freshCrack = true; T.log.push({ t: "c", text: hit.lie.crack }); sfx("sting"); flash("Breakthrough! They're rattled."); }
+      if (hit) { liveSay(si, { x: hit.id, d: exhibit }); T.cracked[hit.id] = true; freshCrack = true; T.log.push({ t: "c", text: hit.lie.crack }); flash("Breakthrough! They're rattled."); }
       else {
         const k = lies.some((it) => T.cracked[it.id] && it.lie.proof.includes(h)) ? -1
           : lies.some((it) => !T.asked[it.id] && it.lie.proof.includes(h)) ? -2
           : Math.floor(Math.random() * (S.deflect?.length || 1));
-        if (k >= 0) sfx("wrong", 0.7);
         T.log.push(missLine(si, k));
         const doc = cur.docs.find((d) => d.title === title);
         if (doc) { (T.miss ||= {})[doc.id] = k; liveSay(si, { d: doc.id, k }); }
@@ -604,7 +601,7 @@
         row.forEach((r, n) => { B.pins[r] = { x: (n + 0.5) / cols, py: top + elOf(r).offsetHeight / 2 + 8 }; stampPin(r); });
         top += tall + 26;
       }
-      st.save(); layout(); sfx("paper");
+      st.save(); layout();
     }
     function curve(a, b, cls) {
       const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2 + Math.min(40, Math.hypot(a.x - b.x, a.y - b.y) * 0.12);
@@ -693,7 +690,6 @@
     function trayMark() { p.querySelectorAll(".trayitem").forEach((b) => { const on = !!B.pins[b.dataset.ref]; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); }); }
     function mark() { boardEl.querySelectorAll(".pin").forEach((e) => { const on = e.dataset.pin === sel; e.classList.toggle("sel", on); e.setAttribute("aria-pressed", String(on)); }); }
     function pressed(ref) {
-      sfx("pin", 0.8);
       if (!sel) { sel = ref; return mark(); }
       if (sel === ref) { sel = null; return mark(); }
       const a = sel; sel = null; mark(); attempt(a, ref);
@@ -703,17 +699,16 @@
       if (l) {
         const k = keyOf(l);
         if (B.links.includes(k)) return flash("You've already strung those together.");
-        B.links.push(k); st.save(); strings(); found(); sfx("twang");
+        B.links.push(k); st.save(); strings(); found();
         flash("Connection found!");
       } else {
-        strings(curve(center(a), center(b), "str snap")); sfx("slack"); flash("The string goes slack. Nothing connects these. Yet.");
+        strings(curve(center(a), center(b), "str snap")); flash("The string goes slack. Nothing connects these. Yet.");
         setTimeout(() => { if ($("#strings")) strings(); }, 900);
       }
     }
     $("#tray").onclick = (e) => {
       const b = e.target.closest(".trayitem"); if (!b) return;
       const ref = b.dataset.ref;
-      sfx("pin");
       if (B.pins[ref]) return unpin(ref); // tap it again to take it back down
       B.pins[ref] = {}; trayMark(); layout(); stampPin(ref); st.save();
       const el = elOf(ref);
@@ -746,14 +741,14 @@
     p.querySelectorAll(".obj[data-i]").forEach((box) => {
       const i = +box.dataset.i, msg = $(".msg", box), hb = $(".hintbtn", box);
       hb.onclick = () => {
-        st.s.hinted[i] = hintLevel(i) + 1; st.s.hintsUsed[i] = true; st.save(); sfx("paper", 0.7);
+        st.s.hinted[i] = hintLevel(i) + 1; st.s.hintsUsed[i] = true; st.save();
         $(".hints", box).innerHTML = hintHtml(i); hb.classList.remove("nudge");
         if (hintLevel(i) >= 3) hb.hidden = true; else hb.textContent = hintLabel(i);
       };
       if ((st.s.tries[i] || 0) >= 3 && hintLevel(i) < 3) hb.classList.add("nudge");
       $(".hints", box).onclick = (e) => {
         const b = e.target.closest(".askfile"), d = b && cur.docs.find((x) => x.id === b.dataset.id); if (!d || !partner()) return;
-        sfx("pin"); b.disabled = true; b.textContent = "asked"; liveSend("ask", d, `Asked ${pWho(partner())} to show you "${d.title}"`);
+        b.disabled = true; b.textContent = "asked"; liveSend("ask", d, `Asked ${pWho(partner())} to show you "${d.title}"`);
       };
       if ($(".acc-open", box)) {
         $(".acc-open", box).onclick = () => openAccuse(i);
@@ -770,7 +765,7 @@
         if (!got) {
           const tried = ((st.s.tried ||= {})[i] ||= []), key = norm(typed), seen = tried.includes(key);
           if (!seen) { tried.push(key); if (tried.length > 30) tried.shift(); }
-          sfx("wrong"); msg.className = "msg bad"; const tries = seen ? st.s.tries[i] || 1 : (st.s.tries[i] = (st.s.tries[i] || 0) + 1); st.save();
+          msg.className = "msg bad"; const tries = seen ? st.s.tries[i] || 1 : (st.s.tries[i] = (st.s.tries[i] || 0) + 1); st.save();
           msg.textContent = answerTip(typed, ph, tries, seen);
           if (tries >= 3 && hintLevel(i) < 3) hb.classList.add("nudge");
           return;
@@ -788,7 +783,6 @@
     cur.payloads[i] = await readStage(c, i, st.s.keys[i]);
     rebuild(); st.save();
     const closed = i === c.objectives.length - 1, pl = cur.payloads[i];
-    sfx(closed ? "closed" : "solve");
     const target = `#/${c.id}/${closed ? "briefing" : "evidence"}`;
     if (location.hash === target) route(); else location.hash = target;
     const nq = (pl.talks || []).length;
@@ -903,7 +897,7 @@
       pick = k;
       el.querySelectorAll(".acc-sus").forEach((b) => b.setAttribute("aria-pressed", String(+b.dataset.k === k)));
       msg.textContent = `Accuse ${c.suspects[k].name} of killing ${victim}?`; msg.className = "acc-msg";
-      ready(); sfx("click");
+      ready();
     };
     if (file) file.onchange = ready;
     el.querySelectorAll(".acc-sus").forEach((b) => (b.onclick = () => choose(+b.dataset.k)));
@@ -915,7 +909,7 @@
     const decide = async (pick, docId, stamp) => {
       busyA = true; go.disabled = true; el.classList.add("deciding");
       const S = c.suspects[pick], card = el.querySelector(`.acc-sus[data-k="${pick}"]`);
-      msg.className = "acc-msg"; msg.textContent = "The file goes to the district attorney…"; sfx("paper");
+      msg.className = "acc-msg"; msg.textContent = "The file goes to the district attorney…";
       const wait = new Promise((r) => setTimeout(r, 1400));
       let raw = null, used = S.name;
       for (const v of nameVariants(S.name)) { raw = await tryUnlock(c.objectives[i], v); if (raw) { used = v; break; } }
@@ -929,11 +923,11 @@
         st.save();
         // with proof in play, don't say which half was wrong
         if (!proof) card.classList.add("wrong");
-        card.setAttribute("aria-pressed", "false"); sfx("wrong");
+        card.setAttribute("aria-pressed", "false");
         msg.className = "acc-msg bad"; msg.textContent = `${proof ? "That case won't hold up in court." : `The case against ${S.name} falls apart.`} ${tries >= 3 ? "Take a hint from the Goals page, or look again." : "Go back over the files, or try again."}`;
         busyA = false; choose.reset(); return;
       }
-      card.classList.add("right"); sfx("sting"); msg.className = "acc-msg ok"; msg.textContent = `${S.name}. The evidence holds.`;
+      card.classList.add("right"); msg.className = "acc-msg ok"; msg.textContent = `${S.name}. The evidence holds.`;
       await new Promise((r) => setTimeout(r, 1700));
       closeAccuse();
       await solveObjective(i, used, raw);
@@ -944,7 +938,7 @@
       const line = (who, g) => `<p><b>${esc(who)}</b> ${esc(c.suspects[g.k]?.name || "?")}<small>${esc(cur.docs.find((d) => d.id === g.d)?.title || "no file")}</small></p>`;
       const agreed = mine.k === theirs.k && mine.d === theirs.d;
       sheet.innerHTML = `${line("You", mine)}${line(pWho(p), theirs)}<span class="w-stamp ${agreed ? "yes" : "no"}">${agreed ? "Signed" : "Not agreed"}</span>`;
-      sheet.scrollIntoView({ block: "nearest" }); sfx("stamp"); navigator.vibrate?.(120);
+      sheet.scrollIntoView({ block: "nearest" }); navigator.vibrate?.(120);
       el.classList.remove("waiting"); busyA = false;
       if (agreed) return decide(mine.k, mine.d, Math.max(mine.n, theirs.n));
       msg.className = "acc-msg bad"; msg.textContent = "You don't agree. Talk it over, then sign again."; ready();
@@ -960,7 +954,7 @@
       if (!together || !live || !partner()) return decide(pick, file?.value, Date.now());
       const mine = { c: c.id, k: pick, d: file?.value || "", n: Date.now() };
       live.mine = mine; busyA = true; go.disabled = true; el.classList.add("waiting"); sheet.innerHTML = "";
-      msg.className = "acc-msg"; msg.textContent = `Signed. Waiting for ${pWho(partner())} to sign…`; sfx("paper");
+      msg.className = "acc-msg"; msg.textContent = `Signed. Waiting for ${pWho(partner())} to sign…`;
       fb.D.update(roomRef(`/players/${fb.uid}`), { sign: mine }).catch(() => {});
       checkSigns();
     };
@@ -1114,7 +1108,7 @@
     return got;
   }
   function copyText(t, ok) {
-    const done = () => { sfx("ding"); flash(ok); };
+    const done = () => { flash(ok); };
     if (navigator.clipboard?.writeText) navigator.clipboard.writeText(t).then(done, () => fallbackCopy(t, done)); else fallbackCopy(t, done);
   }
   function fallbackCopy(t, done) { const ta = $("#sync-out"); ta.value = t; ta.select(); try { document.execCommand("copy"); done(); } catch { flash("Select the code and copy it manually."); } }
@@ -1130,7 +1124,7 @@
       try {
         const got = await mergeCode($("#sync-in").value);
         const parts = [got.o && `${got.o} objective${got.o > 1 ? "s" : ""}`, got.q && `${got.q} interview answer${got.q > 1 ? "s" : ""}`, got.x && `${got.x} cracked lie${got.x > 1 ? "s" : ""}`, got.l && `${got.l} connection${got.l > 1 ? "s" : ""}`].filter(Boolean);
-        closeSync(); sfx("ding"); flash(parts.length ? "Caught up: " + parts.join(", ") + "." : "You're already up to date.");
+        closeSync(); flash(parts.length ? "Caught up: " + parts.join(", ") + "." : "You're already up to date.");
         location.hash = `#/${cur.c.id}/briefing`; route();
       } catch (e) { m.className = "msg bad"; m.textContent = e.message; }
     };
@@ -1244,7 +1238,7 @@
       const before = partner(), all = snap.val() || {};
       live.others = Object.fromEntries(Object.entries(all).filter(([u]) => u !== uid));
       const now = partner();
-      if (now && !before) { sfx("ding"); flash(`${pWho(now)} joined the room${now.c ? ` (on "${caseName(now.c)}")` : ""}`); }
+      if (now && !before) { flash(`${pWho(now)} joined the room${now.c ? ` (on "${caseName(now.c)}")` : ""}`); }
       else if (!now && before) flash("Your partner left the room");
       else if (now && before && now.c !== before.c && now.c && (!cur || cur.c.id !== now.c)) flash(`${pWho(now)} opened "${caseName(now.c)}"`);
       for (const [u, v] of Object.entries(live.others)) for (const kind of ["show", "ask", "point"]) {
@@ -1255,8 +1249,8 @@
         if (live.first && (kind === "point" || Date.now() - x.n > RECENT || +localStorage.getItem("dd:done:" + kind) === x.n)) continue;
         fb.D.update(roomRef(`/players/${uid}`), { got: x.n }).catch(() => {}); // tell them it arrived
         const open = !$("#reader").hidden && viewList[openIdx];
-        if (kind === "point" && open && cur && cur.c.id === x.c && open.id === x.d) { pointAt(x.b, pWho(v)); sfx("pin"); continue; }
-        showCard = { kind, ...x, who: pWho(v) }; sfx("ding"); renderShowCard();
+        if (kind === "point" && open && cur && cur.c.id === x.c && open.id === x.d) { pointAt(x.b, pWho(v)); continue; }
+        showCard = { kind, ...x, who: pWho(v) }; renderShowCard();
       }
       for (const [u, v] of Object.entries(live.others)) {
         const m = v.say;
@@ -1266,7 +1260,7 @@
         const g = v.sign;
         if (g?.n && live.seen["sign|" + u] !== g.n) {
           live.seen["sign|" + u] = g.n;
-          if (!$("#accuse") && cur && cur.c.id === g.c && !live.used?.has(g.n)) { sfx("ding"); flash(`${pWho(v)} has signed the warrant. Make your accusation to sign yours.`); }
+          if (!$("#accuse") && cur && cur.c.id === g.c && !live.used?.has(g.n)) { flash(`${pWho(v)} has signed the warrant. Make your accusation to sign yours.`); }
         }
       }
       checkSigns();
@@ -1369,7 +1363,7 @@
       if (got.w) board.refresh?.();
       if (got.n.length && !$("#reader").hidden && viewList[openIdx]) drawStickies(viewList[openIdx]);
       if (got.n.length && !news.length) redrawKeepingInput(); // the list shows the note's words
-      if (news.length) { sfx(got.o ? "ding" : "pin"); flash(`${who} ${news.join(" and ")}`); redrawKeepingInput(); }
+      if (news.length) { flash(`${who} ${news.join(" and ")}`); redrawKeepingInput(); }
     });
   }
   // where I am, in a word: "briefing", "evidence", "talk:2", "doc", "accuse"…
@@ -1437,7 +1431,7 @@
   async function liveJoinUI(code) {
     liveBox();
     const m = $("#live-msg"); if (m) { m.textContent = "Joining…"; m.className = "msg"; }
-    try { await liveJoin(code); sfx("ding"); }
+    try { await liveJoin(code); }
     catch (e) { const m2 = $("#live-msg"); if (m2) { m2.textContent = e.message; m2.className = "msg err"; } else flash(e.message); }
   }
   async function liveResume() {
@@ -1475,7 +1469,7 @@
       if (m.x) freshCrack = true;
       talkView($("#pane"), si);
     }
-    if (m.x) { sfx("sting"); navigator.vibrate?.(220); flash("Breakthrough! They're rattled."); } else sfx("pop");
+    if (m.x) { navigator.vibrate?.(220); flash("Breakthrough! They're rattled."); }
   }
 
   // ---------- show your partner a file (live room) ----------
@@ -1524,7 +1518,7 @@
       if (held(d)) openDoc(d.id); else { hitQ = ""; viewList = [d]; openIdx = 0; shownBy = s.who; showDoc(); }
       pointAt(s.b, s.who);
     } else if (s.kind === "show") { hitQ = ""; viewList = [d]; openIdx = 0; shownBy = s.who; showDoc(); }
-    else { sfx("paper"); liveSend("show", d, `Sent "${d.title}" to ${s.who}`); }
+    else { liveSend("show", d, `Sent "${d.title}" to ${s.who}`); }
   }
   // the "Show partner" button in the reader: only for your own files, while your partner is in the room
   function showBtn() {
@@ -1535,7 +1529,7 @@
     sb.disabled = false;
     sb.innerHTML = `${icon("share")}<span class="l-long">Show ${esc(pWho(p).replace("Your partner", "partner"))}</span><span class="l-short">Show</span>`;
     sb.onclick = async () => {
-      sfx("paper"); sb.disabled = true;
+      sb.disabled = true;
       if (!(await liveSend("show", d, `Sent "${d.title}" to ${pWho(p)}`))) return showBtn();
       sb.innerHTML = `${icon("check")}<span class="l-long">Sent</span><span class="l-short">Sent</span>`;
       setTimeout(showBtn, 4000); // then it can be sent again, in case they missed it
@@ -1574,7 +1568,7 @@
   $("#pointgo").onclick = () => {
     const d = viewList[openIdx], el = pointEl, b = pointBlocks().indexOf(el);
     hidePointChip(); if (!d || b < 0) return;
-    pointAt(b, ""); sfx("pin");
+    pointAt(b, "");
     liveSend("point", d, `Pointed it out to ${pWho(partner())}`, { b });
   };
   // a real scroll puts the chip away; the tail of a flick under the tap doesn't
@@ -1608,11 +1602,11 @@
     $("#reader-doc").innerHTML = (shownBy ? `<p class="shownby">${icon("share")} Shown to you by ${esc(shownBy)}</p>` : "") + `<article class="doc ${d.kind}"><div class="doc-tag"><span class="exh-no">Exhibit ${String(cur.docs.indexOf(d) + 1).padStart(2, "0")}</span><span class="doc-kind">${KIND[d.kind] || ""}</span></div><h3>${esc(d.title)}</h3><div class="meta">${d.meta}</div>${d.body}</article><div class="stickies" id="stickies"></div>`;
     drawStickies(d);
     const wasOpen = !$("#reader").hidden;
-    sfx("paper"); $("#reader").hidden = false; document.body.classList.add("noscroll"); if (!wasOpen) { modalOpen($("#reader")); pushLayer("reader"); shareScreen(); }
+    $("#reader").hidden = false; document.body.classList.add("noscroll"); if (!wasOpen) { modalOpen($("#reader")); pushLayer("reader"); shareScreen(); }
     const pref = "d:" + d.title, pinned = !!st.s.board.pins[pref], pb = $("#docpin");
     const pinLbl = (on) => on ? `${icon("check")}<span class="l-long">On the board</span><span class="l-short">Pinned</span>` : `${icon("board")}<span class="l-long">Pin to board</span><span class="l-short">Pin</span>`;
     pb.innerHTML = pinLbl(pinned); pb.disabled = pinned;
-    pb.onclick = () => { st.s.board.pins[pref] = {}; stampPin(pref); st.save(); sfx("pin"); flash("Pinned to the board"); pb.innerHTML = pinLbl(true); pb.disabled = true; };
+    pb.onclick = () => { st.s.board.pins[pref] = {}; stampPin(pref); st.save(); flash("Pinned to the board"); pb.innerHTML = pinLbl(true); pb.disabled = true; };
     $(".rn-pager").hidden = !!shownBy; showBtn(); hidePointChip();
     $("#pos").textContent = `${openIdx + 1} of ${viewList.length}`; $("#prev").disabled = openIdx <= 0; $("#next").disabled = openIdx >= viewList.length - 1;
     if (held(d) && !st.s.read[d.id]) { st.s.read[d.id] = true; st.save(); }
@@ -1677,7 +1671,7 @@
     const zi = $("#zoom-img");
     zi.src = img.currentSrc || img.src; zi.alt = img.alt || "";
     Z.s = 1; Z.x = Z.y = 0; Z.pts.clear(); Z.pinch = null; Z.from = from;
-    $("#zoom").hidden = false; sfx("paper", 0.5); pushLayer("zoom");
+    $("#zoom").hidden = false; pushLayer("zoom");
     const go = () => zApply();
     if (zi.complete) go(); else zi.onload = go;
     $("#zoom-x").focus();
@@ -1734,7 +1728,7 @@
   function openNotebook() {
     if (!cur) return;
     nbEl.dataset.case = cur.c.id; nbText.value = cur.st.s.notebook || ""; $("#nb-case").textContent = cur.c.title; renderTl();
-    nbEl.hidden = false; document.body.classList.add("nb-open"); syncNbBtns(); fitNb(); sfx("paper", 0.5);
+    nbEl.hidden = false; document.body.classList.add("nb-open"); syncNbBtns(); fitNb();
   }
   function closeNotebook() {
     if (nbEl.hidden) return;
@@ -1746,7 +1740,7 @@
     if (nbEl.hidden) openNotebook();
     const q = text.replace(/\s+/g, " ").trim().slice(0, 500), was = nbText.value.replace(/\s+$/, "");
     nbText.value = (was ? was + "\n\n" : "") + `"${q}"\n   (${src})\n`;
-    saveNb(); nbText.scrollTop = nbText.scrollHeight; sfx("pin", 0.6);
+    saveNb(); nbText.scrollTop = nbText.scrollHeight;
     nbEl.classList.remove("got"); void nbEl.offsetWidth; nbEl.classList.add("got");
   }
   $("#nb-x").innerHTML = icon("x");
@@ -1839,7 +1833,7 @@
     const L = (cur.st.s.timeline ||= []);
     if (L.length >= 200) { msg.className = "tl-msg bad"; msg.textContent = "The timeline is full. Remove a few events first."; return; }
     L.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), h: t.h, m: t.m, ap, what: what.slice(0, 140), src: tlSrc, at: Date.now() });
-    cur.st.save(); sfx("pin", 0.6);
+    cur.st.save();
     $("#tl-t").value = ""; $("#tl-what").value = ""; tlSrc = ""; $("#tl-src").hidden = true;
     msg.className = "tl-msg"; msg.textContent = `Added ${t.h}:${String(t.m).padStart(2, "0")} ${ap}.`;
     renderTl();
@@ -1868,11 +1862,7 @@
     if (e.key === "ArrowRight") $("#next").click();
   });
 
-  document.addEventListener("click", (e) => {
-    if (e.target.closest(".tabs a, .folder:not(.empty), .back, .chip, .btn.small, .reader-nav button, .link:not(.hintbtn), .qbtn")) sfx("click");
-  });
-
-  // ---------- settings menu: sound, rain, reset ----------
+  // ---------- settings menu: text size, install, reset ----------
   const menuBtn = $("#menu-btn"), menuEl = $("#menu");
   menuBtn.innerHTML = icon("more");
   function menuOpen(v) {
@@ -1905,7 +1895,7 @@
     if (textBtn) textBtn.innerHTML = `<span class="mi-ico" aria-hidden="true">Aa</span><span class="mi-l">Text size</span><b class="mi-s">${SIZES[textSize][0]}</b>`;
   }
   if (textBtn) textBtn.onclick = () => {
-    textSize = (textSize + 1) % SIZES.length; localStorage.setItem("dd:text", SIZES[textSize][0]); applyText(); sfx("click");
+    textSize = (textSize + 1) % SIZES.length; localStorage.setItem("dd:text", SIZES[textSize][0]); applyText();
     if (cur && location.hash.endsWith("/board")) route(true); // pins and their spacing depend on it
   };
   applyText();

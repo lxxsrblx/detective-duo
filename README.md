@@ -6,7 +6,7 @@ Cold case files for two. Static site, hosted on GitHub Pages. No game server and
 
 - `index.html`, `sw.js`, `manifest.webmanifest`: stay at the root (the service worker's scope depends on it)
 - `src/`: app code and styles
-- `assets/`: images, audio, fonts, icons
+- `assets/`: images, fonts, icons
 - `cases/`: built, encrypted case files
 - `tools/`: build, smoke test, offline file list
 
