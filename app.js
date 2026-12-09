@@ -96,6 +96,11 @@
     return best && best.length > 240 ? best.slice(0, 237) + "…" : best;
   }
   const hintLevel = (i) => Math.min(3, +cur.st.s.hinted[i] || 0);
+  // every two real board connections pay for one hint step; loose strings count as bad guesses
+  const hintsTaken = () => Object.values(cur.st.s.hinted).reduce((a, v) => a + Math.min(3, +v || 0), 0);
+  const freeHints = () => Math.floor(cur.st.s.board.links.length / 2);
+  const freeLeft = () => Math.max(0, freeHints() - hintsTaken());
+  const badGuesses = () => cur.st.s.stats.wrong + (cur.st.s.stats.slack || 0);
   function hintHtml(i) {
     const lvl = hintLevel(i), o = cur.c.objectives[i];
     let h = "";
@@ -109,7 +114,7 @@
     }
     return h;
   }
-  const hintLabel = (i) => ["Need a hint?", "Show likely files (2 of 3)", "Show closest passage (3 of 3)"][hintLevel(i)];
+  const hintLabel = (i) => ["Need a hint?", "Show likely files (2 of 3)", "Show closest passage (3 of 3)"][hintLevel(i)] + (freeLeft() ? ` · free (${freeLeft()} earned on the board)` : "");
 
   // ---------- views ----------
   const app = $("#app");
@@ -218,10 +223,9 @@
     if (last) {
       const lies = cur.talks.flat().filter((it) => it.lie).length;
       const cracked = Object.values(st.s.talk).reduce((a, T) => a + Object.keys(T.cracked).length, 0);
-      const wrong = st.s.stats.wrong;
-      const levels = Object.values(st.s.hinted).reduce((a, v) => a + Math.min(3, +v || 0), 0);
+      const wrong = badGuesses(), taken = hintsTaken(), free = Math.min(taken, freeHints()), levels = taken - free;
       const rank = levels === 0 && wrong <= 3 ? "Inspector" : levels <= c.objectives.length && wrong <= 8 ? "Detective" : "Rookie Sleuth";
-      stats = `<div class="rank"><b>Rank: ${rank}</b><span>Lies cracked ${cracked}/${lies}</span><span>Connections ${st.s.board.links.length}/${cur.links.length}</span><span>Hints used ${levels} of ${c.objectives.length * 3}</span><span>Bad bluffs ${wrong}</span></div>`;
+      stats = `<div class="rank"><b>Rank: ${rank}</b><span>Lies cracked ${cracked}/${lies}</span><span>Connections ${st.s.board.links.length}/${cur.links.length}</span><span>Hints used ${taken} of ${c.objectives.length * 3}${free ? ` (${free} free)` : ""}</span><span>Bad bluffs ${st.s.stats.wrong}</span><span>Loose strings ${st.s.stats.slack || 0}</span></div>`;
     }
     const done = !!last;
     const gi = payloads.length, go = c.objectives[gi];
@@ -312,7 +316,7 @@
           <a class="sus-open" href="#/${c.id}/talk/${i}" aria-label="Interview ${esc(s.name)}">
             <span class="mug" aria-hidden="true">${s.photo ? `<img src="${esc(s.photo)}" alt="" loading="lazy">` : '<svg viewBox="0 0 64 64"><circle cx="32" cy="24" r="12"/><path d="M8 64c2-18 14-24 24-24s22 6 24 24z"/></svg>'}<span class="placard">${esc(plate)}<small>${esc(c.caseNo || "")}-${String(i + 1).padStart(2, "0")}</small></span>${out ? '<span class="cleared">Cleared</span>' : ""}</span>
             <div class="who"><h3>${esc(s.name)}</h3><p class="role">${esc(s.role)}</p></div>
-            <span class="status">${q ? `<b class="pip">${q}</b> new question${q > 1 ? "s" : ""}` : "No new questions"}${lies.length ? ` · <span class="${done === lies.length ? "ok" : ""}">${done}/${lies.length} lies cracked</span>` : ""}</span>
+            <span class="status">${q ? `<b class="pip">${q}</b> new question${q > 1 ? "s" : ""}` : "No new questions"}${done ? ` · <span class="ok">${done} lie${done > 1 ? "s" : ""} cracked</span>` : ""}</span>
             <span class="chev" aria-hidden="true">›</span>
           </a>
           <p class="note">${esc(s.note)}</p>
@@ -345,7 +349,7 @@
     };
     const qs = askable(si);
     p.innerHTML = `<a class="back" href="#/${c.id}/suspects">← All suspects</a>
-      <div class="talkhead">${S.photo ? `<img class="avatar" src="${esc(S.photo)}" alt="">` : ""}<div><h2>${esc(S.name)}</h2><p class="meta">${esc(S.role)}</p>${S.note ? `<p class="claim">${esc(S.note)}</p>` : ""}${lies.length ? `<p class="tally ${cracked === lies.length ? "full" : ""}"><span class="pips" aria-hidden="true">${lies.map((it) => `<i class="${T.cracked[it.id] ? "on" : ""}"></i>`).join("")}</span>${cracked} of ${lies.length} lies cracked</p>` : ""}</div></div>
+      <div class="talkhead">${S.photo ? `<img class="avatar" src="${esc(S.photo)}" alt="">` : ""}<div><h2>${esc(S.name)}</h2><p class="meta">${esc(S.role)}</p>${S.note ? `<p class="claim">${esc(S.note)}</p>` : ""}${cracked ? `<p class="tally"><span class="pips" aria-hidden="true">${"<i class=\"on\"></i>".repeat(cracked)}</span>${cracked} lie${cracked > 1 ? "s" : ""} cracked</p>` : ""}</div></div>
       <div class="tx-head" aria-hidden="true"><span>Transcript of interview</span><span>Subject: ${esc(S.name)}</span></div>
       <div class="chat transcript${freshCrack ? " shake" : ""}" id="chat" aria-live="polite" style="--spk:${Math.max(S.name.split(/\s+/).pop().length, DET.length) + 1}ch">${T.log.map((m, k) => bubble(freshCrack && k === T.log.length - 1 ? { ...m, fresh: true } : m)).join("")}</div>
       <div class="ask">
@@ -410,8 +414,8 @@
 
   // ---------- evidence picker (for interviews) ----------
   function openPicker(cb) {
-    const list = [...cur.docs].sort((a, b) => b.stage - a.stage), w = cur.st.s.stats.wrong;
-    $("#picker-note").innerHTML = `Pick the file that proves them wrong. <b>A wrong pick costs rank</b>: Inspector allows 3, Detective 8. <span class="${w > 3 ? "over" : ""}">Wrong picks so far: ${w}</span>`;
+    const list = [...cur.docs].sort((a, b) => b.stage - a.stage), w = badGuesses();
+    $("#picker-note").innerHTML = `Pick the file that proves them wrong. <b>A wrong pick costs rank</b>: Inspector allows 3 bad guesses, Detective 8. <span class="${w > 3 ? "over" : ""}">Bad guesses so far: ${w}</span>`;
     $("#picker-list").innerHTML = list.map((d) => held(d) ? `<button class="file" data-t="${esc(d.title)}">${icoOf(d)}<span class="ft"><b>${esc(d.title)}</b><small>${KIND[d.kind] || ""} · ${d.meta}</small></span></button>` : `<button class="file locked" data-locked="1"><span class="ico">${icon("lock")}</span><span class="ft"><b>${esc(d.title)}</b><small>Held by Detective ${d.owner}. They can present it.</small></span></button>`).join("");
     $("#picker").hidden = false; document.body.classList.add("noscroll"); modalOpen($("#picker"));
     $("#picker-list").onclick = (e) => { const f = e.target.closest(".file"); if (!f) return; if (f.dataset.locked) return flash(partnerMsg()); const t = f.dataset.t; closePicker(); cb(t); };
@@ -420,14 +424,25 @@
   $("#picker").addEventListener("click", (e) => { if (e.target.closest("[data-pclose]")) closePicker(); });
 
   // ---------- evidence board ----------
+  // a new pin goes to the open spot farthest from the pins already up (best of a few random tries)
+  function freeSpot(pins) {
+    const taken = Object.values(pins);
+    let best = null, bestD = -1;
+    for (let k = 0; k < 40; k++) {
+      const c = { x: 0.12 + Math.random() * 0.76, y: 0.1 + Math.random() * 0.8 };
+      const d = taken.reduce((m, q) => Math.min(m, Math.hypot(c.x - q.x, (c.y - q.y) * 1.3)), 9);
+      if (d > bestD) { bestD = d; best = c; }
+    }
+    return best;
+  }
   function board(p) {
     const { c, st, docs } = cur;
     const B = st.s.board;
     const items = [...docs.map((d) => ({ ref: "d:" + d.title, label: d.title, ico: ICON(d.kind), img: held(d) ? d.thumb : undefined })), ...c.suspects.map((s) => ({ ref: "s:" + s.name, label: s.name, ico: icon("user"), img: s.photo }))];
     const byRef = Object.fromEntries(items.map((i) => [i.ref, i]));
     p.innerHTML = `<h2 class="sect"><span class="tape">Evidence Board</span> <span class="meta"><span id="cnt"></span></span></h2>
-      <p class="meta">Pin files and suspects, drag them around, then <b>tap one pin, then another</b> to run a string between them. Keyboard: Tab to a pin, Enter to select it, arrow keys to move it (Shift for bigger steps). Real connections stay; false ones go slack.</p>
-      <div class="boardwrap"><aside class="tray" id="tray"><h4>Pin to board</h4>${items.map((i) => `<button class="trayitem" data-ref="${esc(i.ref)}">${i.img ? `<img src="${esc(i.img)}" alt="" loading="lazy">` : `<span>${i.ico}</span>`}${esc(i.label)}</button>`).join("")}</aside>
+      <p class="meta">Pin files and suspects, then <b>tap one pin, then another</b> to run a string between them. Every two real connections earn a <b>free hint</b>. A string that goes slack counts as a bad guess, like a wrong exhibit.<span class="kbd-help"> Keyboard: Tab to a pin, Enter to select it, arrow keys to move it (Shift for bigger steps).</span></p>
+      <div class="boardwrap"><aside class="tray" id="tray"><h4>Pin to board</h4>${items.map((i) => `<button class="trayitem${B.pins[i.ref] ? " on" : ""}" data-ref="${esc(i.ref)}" aria-pressed="${B.pins[i.ref] ? "true" : "false"}">${i.img ? `<img src="${esc(i.img)}" alt="" loading="lazy">` : `<span>${i.ico}</span>`}<span class="tl">${esc(i.label)}</span></button>`).join("")}</aside>
       <div class="board" id="board"><svg id="strings" aria-hidden="true"></svg></div></div>
       <div id="found"></div>`;
     const boardEl = $("#board"), svg = $("#strings");
@@ -487,8 +502,9 @@
         B.pins[ref] = { x: Math.min(0.93, Math.max(0.07, o.x + d[0] * step)), y: Math.min(0.94, Math.max(0.06, o.y + d[1] * step)) };
         pinEl(ref); strings(); st.save();
       });
-      $(".px", el).onclick = () => { delete B.pins[ref]; if (sel === ref) sel = null; el.remove(); st.save(); strings(); };
+      $(".px", el).onclick = () => { delete B.pins[ref]; if (sel === ref) sel = null; el.remove(); st.save(); strings(); trayMark(); };
     }
+    function trayMark() { p.querySelectorAll(".trayitem").forEach((b) => { const on = !!B.pins[b.dataset.ref]; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); }); }
     function mark() { boardEl.querySelectorAll(".pin").forEach((e) => { const on = e.dataset.pin === sel; e.classList.toggle("sel", on); e.setAttribute("aria-pressed", String(on)); }); }
     function pressed(ref) {
       sfx("pin", 0.8);
@@ -501,9 +517,12 @@
       if (l) {
         const k = keyOf(l);
         if (B.links.includes(k)) return flash("You've already strung those together.");
-        B.links.push(k); st.save(); strings(); found(); sfx("twang"); flash("Connection found!");
+        B.links.push(k); st.save(); strings(); found(); sfx("twang");
+        flash(B.links.length % 2 ? "Connection found! One more earns a free hint." : "Connection found! You earned a free hint.");
       } else {
-        strings(curve(center(a), center(b), "str snap")); sfx("slack"); flash("The string goes slack. Nothing connects these. Yet.");
+        const miss = [a, b].sort().join("|"), seen = (B.miss ||= []).includes(miss);
+        if (!seen) { B.miss.push(miss); st.s.stats.slack = (st.s.stats.slack || 0) + 1; st.save(); }
+        strings(curve(center(a), center(b), "str snap")); sfx("slack"); flash(seen ? "Still nothing connects these." : "The string goes slack. Nothing connects these. Bad guess.");
         setTimeout(() => { if ($("#strings")) strings(); }, 900);
       }
     }
@@ -511,8 +530,9 @@
       const b = e.target.closest(".trayitem"); if (!b) return;
       const ref = b.dataset.ref;
       sfx("pin");
-      if (!B.pins[ref]) { B.pins[ref] = { x: 0.12 + Math.random() * 0.76, y: 0.1 + Math.random() * 0.78 }; st.save(); }
+      if (!B.pins[ref]) { B.pins[ref] = freeSpot(B.pins); st.save(); trayMark(); }
       const el = pinEl(ref); strings();
+      if (innerWidth <= 800) el.scrollIntoView({ block: "nearest", behavior: "smooth" });
       el.classList.add("ping"); setTimeout(() => el.classList.remove("ping"), 600);
     };
     Object.keys(B.pins).forEach((r) => (byRef[r] ? pinEl(r) : delete B.pins[r]));
@@ -695,7 +715,7 @@
       if (!T.asked[id]) { T.asked[id] = true; T.log.push({ t: "q", text: it.q }, { t: "a", text: it.a }); }
       T.cracked[id] = true; T.log.push({ t: "c", text: it.lie.crack }); got.x++;
     }
-    const pin = (ref) => { if (!st.s.board.pins[ref]) st.s.board.pins[ref] = { x: 0.12 + Math.random() * 0.76, y: 0.1 + Math.random() * 0.78 }; };
+    const pin = (ref) => { if (!st.s.board.pins[ref]) st.s.board.pins[ref] = freeSpot(st.s.board.pins); };
     for (const i of d.l || []) {
       const l = cur.links[i]; if (!l) continue;
       const k = linkKey(l); if (st.s.board.links.includes(k)) continue;

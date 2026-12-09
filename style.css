@@ -1154,3 +1154,27 @@ button.rolechip{border:0;cursor:pointer}
   .sync-swap #sync-merge{width:100%}
   .homelive{padding:0 1rem}
 }
+
+/* board tray: what's already pinned */
+.trayitem{align-items:center}
+.trayitem .tl{flex:1;min-width:0}
+.trayitem.on{color:var(--dim)}
+.trayitem.on::after{content:"✓";flex:none;margin-left:.3rem;color:var(--green);font-weight:700}
+.pin.sel .px{opacity:1}
+@media (pointer:coarse){.kbd-help{display:none}.pin .px{width:26px;height:26px;top:-11px;right:-11px}}
+@media (max-width:800px){
+  /* one scrolling strip of chips above the board instead of a tall list */
+  .tray{flex-direction:row;flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;max-height:none;padding:.55rem;gap:.4rem;scrollbar-width:none}
+  .tray::-webkit-scrollbar{display:none}
+  .tray h4{display:none}
+  .trayitem{flex:none;width:auto;max-width:12.5rem;border:1px solid var(--line);background:var(--panel2);padding:.35rem .6rem;min-height:2.6rem;font-size:.74rem}
+  .trayitem .tl{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .trayitem img{width:28px;height:28px}
+  .trayitem.on{border-color:#5fbf6a55;background:#5fbf6a12}
+  .boardwrap{gap:.6rem}
+}
+@media (max-width:620px){
+  /* evidence filters: wrap instead of hiding the last ones off-screen */
+  .tools .chips{flex-wrap:wrap;overflow:visible;margin-right:0;padding-right:0}
+  .tools .chip{min-height:2.2rem;padding:.35rem .75rem}
+}
