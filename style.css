@@ -376,3 +376,12 @@ html{scrollbar-color:#4a3b2e var(--bg)}
   body:has(.tabs) .toast{bottom:5rem}
   .audio button{width:2.75rem;height:2.75rem}
 }
+
+/* phones: sound buttons live in the header row instead of floating over the text */
+@media (max-width:620px){
+  .audio{position:absolute;top:.6rem;right:.9rem;bottom:auto;gap:.3rem}
+  body:has(.tabs) .audio{bottom:auto}
+  .audio button{width:2.5rem;height:2.5rem;box-shadow:none}
+  .topright{margin-right:5.9rem}
+  .topright .caseno{display:none}
+}
