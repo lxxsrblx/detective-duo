@@ -346,15 +346,16 @@
       const list = docs.filter((d) => (filter === "All" || GROUPS[d.kind] === filter) && (!q || (d.title + (held(d) ? " " + docText(d) : "")).toLowerCase().includes(q)));
       list.sort((a, b) => b.stage - a.stage || held(b) - held(a));
       const multi = new Set(list.map((d) => d.stage)).size > 1;
+      const flag = (d) => notesOn(d.id).map(([who, [, text]]) => `<span class="notetag">${who === me() ? "You" : who === "S" ? "Note" : `Detective ${who}`}: ${esc(text)}</span>`).join("");
       const head = (d, k) => multi && (k === 0 || list[k - 1].stage !== d.stage) ? `<h3 class="batch">${d.stage ? `Unlocked by objective ${d.stage}` : "Original case file"}</h3>` : "";
       $("#files").classList.toggle("untouched", !docs.some((d) => st.s.read[d.id]));
       $("#files").innerHTML = list.length ? list.map((d, k) => head(d, k) + (!held(d) ? `
         <button class="file locked" data-id="${d.id}" aria-label="${esc(d.title)}, held by Detective ${d.owner}"><span class="exno" aria-hidden="true">${String(cur.docs.indexOf(d) + 1).padStart(2, "0")}</span>
           <span class="ico">${icon("lock")}</span>
-          <span class="ft"><b>${esc(d.title)}</b><small>${KIND[d.kind] || ""} · held by Detective ${d.owner}${partner() ? " · tap to ask for it" : ""}</small></span></button>` : `
+          <span class="ft"><b>${esc(d.title)}</b><small>${KIND[d.kind] || ""} · held by Detective ${d.owner}${partner() ? " · tap to ask for it" : ""}</small>${flag(d)}</span></button>` : `
         <button class="file ${d.kind} ${st.s.read[d.id] ? "read" : "unread"}" data-id="${d.id}">
           <span class="exno" aria-hidden="true">${String(cur.docs.indexOf(d) + 1).padStart(2, "0")}</span>${icoOf(d)}
-          <span class="ft"><b>${markIn(d.title, q)}</b><small>${KIND[d.kind] || ""} · ${d.meta}</small>${snip(d, q)}</span>
+          <span class="ft"><b>${markIn(d.title, q)}</b><small>${KIND[d.kind] || ""} · ${d.meta}</small>${snip(d, q)}${flag(d)}</span>
           ${st.s.read[d.id] ? '<svg class="tick seen" viewBox="0 0 24 24" aria-label="read"><path d="M3 13.5 9 19 21 5"/></svg>' : '<span class="new">NEW</span>'}</button>`)).join("") : `<p class="meta">Nothing matches.</p>`;
     };
     draw();
@@ -568,7 +569,8 @@
     };
     const linkOf = (x, y) => cur.links.find((l) => (l.a === x && l.b === y) || (l.a === y && l.b === x));
     const keyOf = (l) => l.a + "|" + l.b;
-    const grid = () => { const small = innerWidth <= 620, cell = small ? 102 : 168; return { cols: Math.max(2, Math.floor(W() / cell)), row: (small ? 136 : 190) * textScale() }; };
+    // a shared wall is three across everywhere, so a phone and a desktop arrange it alike
+    const grid = () => { const cols = Math.max(2, Math.floor(W() / (innerWidth <= 620 ? 102 : 168))); return { cols: live ? Math.min(3, cols) : cols, row: rowH() }; };
     // the first place on the wall with no pin near it, reading left to right, top to bottom
     function spot() {
       const g = grid(), cw = W() / g.cols, taken = Object.values(B.pins).filter((q) => q.py != null);
@@ -599,7 +601,7 @@
       const cols = grid().cols;
       for (let k = 0, top = 10; k < refs.length; k += cols) {
         const row = refs.slice(k, k + cols), tall = Math.max(...row.map((r) => elOf(r).offsetHeight));
-        row.forEach((r, n) => (B.pins[r] = { x: (n + 0.5) / cols, py: top + elOf(r).offsetHeight / 2 + 8 }));
+        row.forEach((r, n) => { B.pins[r] = { x: (n + 0.5) / cols, py: top + elOf(r).offsetHeight / 2 + 8 }; stampPin(r); });
         top += tall + 26;
       }
       st.save(); layout(); sfx("paper");
@@ -640,12 +642,12 @@
         if (!drag) return;
         const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;
         if (!drag.moved && Math.hypot(dx, dy) < 6) return;
-        drag.moved = true; el.classList.add("drag");
-        move(ref, drag.ox + dx, drag.oy + dy);
+        drag.moved = true; el.classList.add("drag"); board.dragging = ref;
+        move(ref, drag.ox + dx, drag.oy + dy); sendDrag(ref);
       });
-      el.addEventListener("pointerup", () => { if (!drag) return; const moved = drag.moved; drag = null; el.classList.remove("drag"); if (moved) st.save(); else pressed(ref); });
+      el.addEventListener("pointerup", () => { if (!drag) return; const moved = drag.moved; drag = null; el.classList.remove("drag"); if (moved) drop(ref); else pressed(ref); });
       // the browser took the touch back (a scroll, a call): keep where the pin got to, and let go
-      el.addEventListener("pointercancel", () => { if (drag?.moved) st.save(); drag = null; el.classList.remove("drag"); });
+      el.addEventListener("pointercancel", () => { if (drag?.moved) drop(ref); drag = null; el.classList.remove("drag"); });
       el.addEventListener("keydown", (e) => {
         if (e.target !== el) return;
         if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pressed(ref); return; }
@@ -653,10 +655,29 @@
         if (!d) return;
         e.preventDefault();
         const step = e.shiftKey ? 60 : 18, at = center(ref);
-        move(ref, at.x + d[0] * step, at.y + d[1] * step); st.save(); el.scrollIntoView({ block: "nearest" });
+        move(ref, at.x + d[0] * step, at.y + d[1] * step); drop(ref); el.scrollIntoView({ block: "nearest" });
       });
       $(".px", el).onclick = () => unpin(ref);
     }
+    // your partner watches the pin travel; where it ends up is saved and synced like any other change
+    let sentAt = 0;
+    function sendDrag(ref, last) {
+      if (!live || !fb || (!last && Date.now() - sentAt < 90)) return;
+      sentAt = Date.now(); const [x, v] = spotOf(B.pins[ref]);
+      fb.D.update(roomRef(`/players/${fb.uid}`), { drag: { c: c.id, r: ref, x, v, n: sentAt } }).catch(() => {});
+    }
+    function drop(ref) { board.dragging = null; stampPin(ref); st.save(); sendDrag(ref, true); }
+    board.theirs = (m, who) => {
+      if (!boardEl.isConnected || m.c !== c.id || !byRef[m.r] || m.r === board.dragging) return;
+      B.pins[m.r] = { x: +m.x, py: m.v * rowH() };
+      const el = pinEl(m.r); trayMark(); place(m.r); strings();
+      el.dataset.by = who; el.classList.add("theirs"); clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove("theirs"), 900);
+    };
+    board.refresh = () => {
+      if (!boardEl.isConnected) return;
+      boardEl.querySelectorAll(".pin").forEach((e) => { if (!B.pins[e.dataset.pin]) e.remove(); });
+      layout(); trayMark(); found();
+    };
     // x and y in pixels on the wall
     function move(ref, x, y) {
       const el = elOf(ref), hw = el.offsetWidth / 2 + 8, hh = el.offsetHeight / 2 + 12;
@@ -667,7 +688,7 @@
     function unpin(ref) {
       delete B.pins[ref]; if (sel === ref) sel = null;
       elOf(ref)?.remove();
-      st.save(); trayMark(); layout();
+      stampPin(ref); st.save(); trayMark(); layout();
     }
     function trayMark() { p.querySelectorAll(".trayitem").forEach((b) => { const on = !!B.pins[b.dataset.ref]; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); }); }
     function mark() { boardEl.querySelectorAll(".pin").forEach((e) => { const on = e.dataset.pin === sel; e.classList.toggle("sel", on); e.setAttribute("aria-pressed", String(on)); }); }
@@ -694,7 +715,7 @@
       const ref = b.dataset.ref;
       sfx("pin");
       if (B.pins[ref]) return unpin(ref); // tap it again to take it back down
-      B.pins[ref] = {}; trayMark(); layout(); st.save();
+      B.pins[ref] = {}; trayMark(); layout(); stampPin(ref); st.save();
       const el = elOf(ref);
       el.scrollIntoView({ block: "nearest", behavior: "smooth" });
       el.classList.add("ping"); setTimeout(() => el.classList.remove("ping"), 600);
@@ -952,6 +973,73 @@
     setTimeout(() => el.remove(), 3200);
   }
 
+  // ---------- shared wall + sticky notes ----------
+  // The wall: x is a share of its width, v counts rows down, so a phone and a desktop mean the same spot.
+  // Whoever touched a pin (or a note) last wins, so every change carries its time.
+  const rowH = () => (innerWidth <= 620 ? 136 : 190) * textScale();
+  const stampPin = (ref) => { const B = cur.st.s.board; if (B.pins[ref]) { (B.t ||= {})[ref] = Date.now(); delete B.gone?.[ref]; } else (B.gone ||= {})[ref] = Date.now(); };
+  const spotOf = (p) => (p.py == null ? [] : [+p.x.toFixed(3), +(p.py / rowH()).toFixed(2)]);
+  function wallOut() {
+    const B = cur.st.s.board, w = Object.entries(B.pins).map(([r, p]) => [r, B.t?.[r] || 0, 1, ...spotOf(p)]);
+    Object.entries(B.gone || {}).forEach(([r, t]) => { if (!B.pins[r]) w.push([r, t, 0]); });
+    return w.sort((a, b) => (a[0] < b[0] ? -1 : 1));
+  }
+  function wallIn(list) {
+    const B = cur.st.s.board; let n = 0;
+    for (const [r, t, on, x, v] of list || []) {
+      const mine = Math.max(B.t?.[r] || 0, B.gone?.[r] || 0), have = B.pins[r];
+      if (t < mine || r === board.dragging) continue;
+      if (!on) { if (have && t > mine) { delete B.pins[r]; (B.gone ||= {})[r] = t; n++; } continue; }
+      const theirs = x == null ? [] : [x, v], ours = have ? spotOf(have) : null;
+      // a tie (two walls that never met) is settled the same way on both phones
+      if (have && (!theirs.length || String(theirs) === String(ours) || (t === mine && String(theirs) < String(ours)))) continue;
+      B.pins[r] = theirs.length ? { x, py: v * rowH() } : {};
+      (B.t ||= {})[r] = t; delete B.gone?.[r]; n++;
+    }
+    return n;
+  }
+  const me = () => (role() === "solo" ? "S" : role());
+  const notesOn = (id) => Object.entries(cur.st.s.stickies?.[id] || {}).filter(([, [, text]]) => text);
+  const notesOut = () => Object.entries(cur.st.s.stickies || {}).flatMap(([id, by]) => Object.entries(by).map(([who, [t, text]]) => [id, who, t, text])).sort((a, b) => (a[0] + a[1] < b[0] + b[1] ? -1 : 1));
+  function notesIn(list) {
+    const got = [];
+    for (const [id, who, t, text] of list || []) {
+      if (!/^[ABS]$/.test(who)) continue;
+      const by = ((cur.st.s.stickies ||= {})[id] ||= {});
+      if (by[who] && by[who][0] >= t) continue;
+      by[who] = [t, String(text).slice(0, 120)];
+      if (text) got.push(id);
+    }
+    return got;
+  }
+  // the notes on an open file: your partner's to read, yours to write
+  let draft = null; // { id, text } typed but not stuck yet
+  function stickIt() {
+    if (!draft || !cur) return;
+    const { id, text } = draft, who = me(), old = cur.st.s.stickies?.[id]?.[who]?.[1] || "";
+    draft = null;
+    if (text.trim() === old) return;
+    ((cur.st.s.stickies ||= {})[id] ||= {})[who] = [Date.now(), text.trim().slice(0, 120)];
+    cur.st.save();
+  }
+  function stickyHtml(d) {
+    const mine = me(), theirs = notesOn(d.id).filter(([who]) => who !== mine), own = cur.st.s.stickies?.[d.id]?.[mine]?.[1] || "";
+    return theirs.map(([who, [, text]]) => `<div class="sticky theirs"><b>${who === "S" ? "A note" : `Detective ${who}’s note`}</b>${esc(text)}</div>`).join("")
+      + (own ? `<label class="sticky mine"><b>Your note</b><textarea maxlength="120" rows="2">${esc(own)}</textarea></label>`
+        : `<button type="button" class="sticky-add">${icon("clip")} Stick a note on this file</button>`);
+  }
+  function drawStickies(d) {
+    const box = $("#stickies"); if (!box) return;
+    box.innerHTML = stickyHtml(d);
+    const wire = (ta) => { ta.oninput = () => (draft = { id: d.id, text: ta.value }); ta.onblur = stickIt; };
+    const ta = $("textarea", box); if (ta) wire(ta);
+    const add = $(".sticky-add", box);
+    if (add) add.onclick = () => {
+      add.outerHTML = `<label class="sticky mine"><b>Your note</b><textarea maxlength="120" rows="2" placeholder="Check the time on this…"></textarea></label>`;
+      const t = $("textarea", box); wire(t); t.focus();
+    };
+  }
+
   // ---------- share progress ----------
   const linkKey = (l) => l.a + "|" + l.b;
   const toB64u = (t) => btoa(t).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -965,7 +1053,7 @@
     const r = Object.keys(st.s.cleared).filter((i) => st.s.cleared[i]);
     const t = Object.fromEntries(Object.entries(st.s.typed || {}).filter(([i]) => st.s.keys[i]));
     const h = c.objectives.map((_, i) => hintCount(i)), a = [...(st.s.accused || [])].sort();
-    const json = JSON.stringify({ v: 1, c: c.id, o, q, m, x, l, r, t, h, a }).replace(/[\u0080-\uffff]/g, (ch) => "\\u" + ch.charCodeAt(0).toString(16).padStart(4, "0"));
+    const json = JSON.stringify({ v: 1, c: c.id, o, q, m, x, l, r, t, h, a, w: wallOut(), n: notesOut() }).replace(/[\u0080-\uffff]/g, (ch) => "\\u" + ch.charCodeAt(0).toString(16).padStart(4, "0"));
     return "DD1." + toB64u(json);
   }
   function parseCode(raw) {
@@ -977,7 +1065,7 @@
     return d;
   }
   async function mergeCode(raw) {
-    const d = parseCode(raw), { c, st } = cur, got = { o: 0, q: 0, x: 0, l: 0 };
+    const d = parseCode(raw), { c, st } = cur, got = { o: 0, q: 0, x: 0, l: 0, w: 0, n: [] };
     for (let i = 0; i < c.objectives.length; i++) {
       const v = d.o[i]; if (!v) break;
       if (st.s.keys[i]) continue;
@@ -1003,6 +1091,7 @@
       const k = linkKey(l); if (st.s.board.links.includes(k)) continue;
       st.s.board.links.push(k); pin(l.a); pin(l.b); got.l++;
     }
+    got.w = wallIn(d.w); got.n = notesIn(d.n);
     for (const i of d.r || []) st.s.cleared[i] = true;
     (d.h || []).forEach((n, i) => { if (n > (+st.s.teamHints?.[i] || 0)) (st.s.teamHints ||= {})[i] = Math.min(3, +n); });
     if (d.a?.length) st.s.accused = [...new Set([...(st.s.accused || []), ...d.a])];
@@ -1157,6 +1246,8 @@
       for (const [u, v] of Object.entries(live.others)) {
         const m = v.say;
         if (m?.n && live.seen["say|" + u] !== m.n) { live.seen["say|" + u] = m.n; if (!live.first) hearSay(m, v); }
+        const dr = v.drag;
+        if (dr?.n && live.seen["drag|" + u] !== dr.n) { live.seen["drag|" + u] = dr.n; if (!live.first) board.theirs?.(dr, v.role === "A" || v.role === "B" ? `Det. ${v.role}` : "Partner"); }
         const g = v.sign;
         if (g?.n && live.seen["sign|" + u] !== g.n) {
           live.seen["sign|" + u] = g.n;
@@ -1249,12 +1340,15 @@
       const clr0 = JSON.stringify(cur.st.s.cleared);
       try { got = await mergeCode(v.code); } catch (e) { console.warn("live merge:", e); return; }
       const typing = document.activeElement && document.activeElement.matches("#app input, #app textarea");
-      if (!got.o && !got.q && !got.x && !got.l && clr0 !== JSON.stringify(cur.st.s.cleared) && !typing) redrawKeepingInput();
+      if (!got.o && !got.q && !got.x && !got.l && !got.n.length && clr0 !== JSON.stringify(cur.st.s.cleared) && !typing) redrawKeepingInput();
       const who = v.who === "A" || v.who === "B" ? `Detective ${v.who}` : "Your partner", news = [];
       if (got.o) news.push(got.o === 1 ? "solved an objective" : `solved ${got.o} objectives`);
       if (got.q && !got.x) news.push("questioned a suspect");
       if (got.x) news.push(got.x === 1 ? "cracked a lie" : `cracked ${got.x} lies`);
       if (got.l) news.push("linked clues on the board");
+      if (got.n.length) news.push("left a note on a file");
+      if (got.w) board.refresh?.();
+      if (got.n.length && !$("#reader").hidden) { const open = viewList[openIdx]; if (open && !draft) drawStickies(open); }
       if (news.length) { sfx(got.o ? "ding" : "pin"); flash(`${who} ${news.join(" and ")}`); redrawKeepingInput(); }
     });
   }
@@ -1489,14 +1583,16 @@
     showDoc();
   }
   function showDoc() {
+    stickIt();
     const d = viewList[openIdx], { st } = cur;
-    $("#reader-doc").innerHTML = (shownBy ? `<p class="shownby">${icon("share")} Shown to you by ${esc(shownBy)}</p>` : "") + `<article class="doc ${d.kind}"><div class="doc-tag"><span class="exh-no">Exhibit ${String(cur.docs.indexOf(d) + 1).padStart(2, "0")}</span><span class="doc-kind">${KIND[d.kind] || ""}</span></div><h3>${esc(d.title)}</h3><div class="meta">${d.meta}</div>${d.body}</article>`;
+    $("#reader-doc").innerHTML = (shownBy ? `<p class="shownby">${icon("share")} Shown to you by ${esc(shownBy)}</p>` : "") + `<article class="doc ${d.kind}"><div class="doc-tag"><span class="exh-no">Exhibit ${String(cur.docs.indexOf(d) + 1).padStart(2, "0")}</span><span class="doc-kind">${KIND[d.kind] || ""}</span></div><h3>${esc(d.title)}</h3><div class="meta">${d.meta}</div>${d.body}</article><div class="stickies" id="stickies"></div>`;
+    drawStickies(d);
     const wasOpen = !$("#reader").hidden;
     sfx("paper"); $("#reader").hidden = false; document.body.classList.add("noscroll"); if (!wasOpen) { modalOpen($("#reader")); pushLayer("reader"); shareScreen(); }
     const pref = "d:" + d.title, pinned = !!st.s.board.pins[pref], pb = $("#docpin");
     const pinLbl = (on) => on ? `${icon("check")}<span class="l-long">On the board</span><span class="l-short">Pinned</span>` : `${icon("board")}<span class="l-long">Pin to board</span><span class="l-short">Pin</span>`;
     pb.innerHTML = pinLbl(pinned); pb.disabled = pinned;
-    pb.onclick = () => { st.s.board.pins[pref] = {}; st.save(); sfx("pin"); flash("Pinned to the board"); pb.innerHTML = pinLbl(true); pb.disabled = true; };
+    pb.onclick = () => { st.s.board.pins[pref] = {}; stampPin(pref); st.save(); sfx("pin"); flash("Pinned to the board"); pb.innerHTML = pinLbl(true); pb.disabled = true; };
     $(".rn-pager").hidden = !!shownBy; showBtn(); hidePointChip();
     $("#pos").textContent = `${openIdx + 1} of ${viewList.length}`; $("#prev").disabled = openIdx <= 0; $("#next").disabled = openIdx >= viewList.length - 1;
     if (held(d) && !st.s.read[d.id]) { st.s.read[d.id] = true; st.save(); }
@@ -1531,6 +1627,7 @@
   function closeDoc() { hideDoc(); popLayer("reader"); }
   function hideDoc() {
     if ($("#reader").hidden) return;
+    stickIt();
     $("#reader").hidden = true; document.body.classList.remove("noscroll"); modalClose(); hitQ = ""; shownBy = ""; $("#selbar").hidden = true; hidePointChip();
     shareScreen();
     if (cur) route(true);
@@ -1746,6 +1843,7 @@
     if (!$("#picker").hidden) { if (e.key === "Escape") closePicker(); return; }
     if ($("#reader").hidden) return;
     if (e.key === "Escape") closeDoc();
+    if (e.target.closest?.("textarea")) return; // arrows move the cursor, not the page
     if (e.key === "ArrowLeft") $("#prev").click();
     if (e.key === "ArrowRight") $("#next").click();
   });

@@ -19,6 +19,7 @@
   window.TEST_DB = { db: {}, uid: "me", D };
   window.TEST_PARTNER = (code, fields) => { for (const [k, v] of Object.entries(fields)) put(`rooms/${code}/players/them/${k}`, v); };
   window.TEST_READ = (p) => snap(p).val();
+  window.TEST_PUT = put;
 })();
 
 (async () => {
@@ -116,6 +117,31 @@
       await wait(1400);
       ok("then the answer", /Soup/.test($("#chat").textContent) && !$("#chat .typing") && $$("#chat > *").length > n);
       $(".qbtn")?.click(); await wait(200);
+      // ---- the shared wall
+      await go("board"); await wait(600);
+      const mine = () => JSON.parse(atob(TEST_READ(`rooms/${room}/p/test-case/me/code`).slice(4).replace(/-/g, "+").replace(/_/g, "/")));
+      const partnerSends = async (extra) => { TEST_PUT(`rooms/${room}/p/test-case/them`, { who: "B", code: "DD1." + btoa(JSON.stringify({ v: 1, c: "test-case", o: [], ...extra })) }); await wait(900); };
+      const pinned = (r) => $$("#board .pin").find((e) => e.dataset.pin === r), soon = Date.now() + 5000;
+      TEST_PARTNER(room, { drag: { c: "test-case", r: "d:Second Report", x: 0.2, v: 5, n: 7 } }); await wait();
+      ok("their drag moves my pin, with their name on it", pinned("d:Second Report")?.classList.contains("theirs") && parseFloat(pinned("d:Second Report").style.top) > 600);
+      await partnerSends({ w: [["d:Second Report", soon, 0]] });
+      ok("a pin they take down comes down here", !pinned("d:Second Report"));
+      await partnerSends({ w: [["d:Second Report", soon + 1, 1, 0.5, 2]] });
+      ok("and one they put up goes up, where they put it", pinned("d:Second Report") && Math.abs(parseFloat(pinned("d:Second Report").style.top) - 2 * 136 * 1.25) < 40); // rows are a quarter taller at the largest text size
+      $$(".trayitem").find((b) => b.dataset.ref === "d:First Report").click(); await wait(900);
+      ok("my changes to the wall are sent", mine().w.some((w) => w[0] === "d:First Report" && w[2] === 0));
+      // ---- sticky notes
+      await go("evidence"); $$("#files .file:not(.locked)")[0].click(); await wait();
+      const doc = $("#reader-doc h3").textContent;
+      $(".sticky-add").click(); $(".sticky textarea").value = "Check the time"; $(".sticky textarea").dispatchEvent(new Event("input"));
+      $(".reader-x").click(); await wait(900);
+      ok("a note stuck on a file is sent", mine().n.some((n) => n[3] === "Check the time"));
+      ok("and shows in the evidence list", /Check the time/.test($("#files").textContent));
+      const id = mine().n[0][0];
+      await partnerSends({ n: [[id, "B", soon, "Look at line two"]] });
+      ok("their note arrives in the list", /Detective B: Look at line two/.test($("#files").textContent));
+      $$("#files .file").find((f) => f.dataset.id === id).click(); await wait();
+      if (!$("#reader").hidden) { ok("and on the file itself (" + doc.length + ")", /Look at line two/.test($(".sticky.theirs")?.textContent || "")); $(".reader-x").click(); await wait(600); }
       TEST_PARTNER(room, { s: "objectives" });
       await go("objectives"); $(".acc-open").click(); await wait();
       const sel2 = $(".acc-proof select");

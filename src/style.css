@@ -1391,3 +1391,15 @@ body:has(#reader:not([hidden])) .toast{bottom:5.2rem}
 .w-stamp{position:absolute;right:.8rem;bottom:.7rem;padding:.2rem .7rem;border:3px double currentColor;font:400 1.15rem var(--type);letter-spacing:.14em;text-transform:uppercase;transform:rotate(-9deg);animation:memostamp .45s cubic-bezier(.2,1.4,.4,1) both}
 .w-stamp.yes{color:var(--redink)}.w-stamp.no{color:#6f624c}
 @media (prefers-reduced-motion:reduce){.w-stamp{animation:none}}
+
+/* a pin your partner is moving */
+.pin.theirs{outline:3px solid #5fbf6a;outline-offset:2px;z-index:4}
+.pin.theirs::after{content:attr(data-by);position:absolute;left:50%;bottom:-1.3rem;transform:translateX(-50%);padding:.1rem .4rem;border-radius:2px;background:#5fbf6a;color:#10200f;font:700 .6rem var(--mono);white-space:nowrap}
+/* sticky notes */
+.stickies{display:flex;flex-direction:column;gap:.7rem;padding:.9rem 1rem 1rem;background:var(--paper)}
+.sticky{display:block;align-self:flex-start;width:min(20rem,100%);padding:.6rem .8rem .7rem;background:#f7e27a;color:#2a2117;font:500 1.25rem/1.25 var(--hand,"Caveat",cursive);box-shadow:0 4px 10px #0004;transform:rotate(-1deg)}
+.sticky.theirs{background:#bfe3b4;transform:rotate(.8deg)}
+.sticky b{display:block;margin-bottom:.2rem;font:700 .62rem var(--mono);letter-spacing:.14em;text-transform:uppercase;opacity:.65}
+.sticky textarea{width:100%;border:0;background:transparent;color:inherit;font:inherit;resize:vertical}
+.sticky-add{align-self:flex-start;display:inline-flex;align-items:center;gap:.4rem;min-height:2.6rem;padding:.4rem .8rem;border:1px dashed #2a211788;border-radius:3px;background:none;color:#2a2117;font:700 .74rem var(--mono);cursor:pointer}
+.notetag{display:block;margin-top:.3rem;padding:.2rem .5rem;background:#f7e27a;color:#2a2117;font:500 1.05rem/1.2 "Caveat",cursive;border-radius:1px;justify-self:start}
