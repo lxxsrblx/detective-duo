@@ -555,3 +555,50 @@ button.rolechip{border:0;cursor:pointer}
   .next.slip{transform:none}
 }
 @media (max-width:620px){.next.slip .next-actions{flex-direction:column}.next.slip .next-actions .btn{width:100%}}
+
+/* ---------- ink marks: solved assignments crossed out in red pen ---------- */
+.pen{font:500 1.35rem/1.15 "Caveat",var(--serif);color:#b3261e}
+.donelist{list-style:none;margin:0 0 1rem;padding:0 0 .8rem;border-bottom:1px dashed #2a211733;display:grid;gap:.55rem}
+.donelist li{display:flex;flex-wrap:wrap;align-items:baseline;gap:.1rem .7rem}
+.donelist .q{flex:1 1 16rem;font:.86rem/1.45 var(--mono);color:#6d604c}
+.donelist .strike{background:linear-gradient(#b3261ecc,#b3261ecc) no-repeat 0 58%/100% 2px;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+.donelist .pen{display:inline-flex;align-items:center;gap:.25rem;white-space:nowrap;transform:rotate(-2deg)}
+.tick{width:1.15rem;height:1.15rem;fill:none;stroke:#b3261e;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:30;stroke-dashoffset:0}
+.donelist .fresh .strike{animation:inkstrike .5s var(--d,0s) ease-out both}
+.donelist .fresh .pen{animation:inkfade .35s calc(var(--d,0s) + .45s) ease-out both}
+.donelist .fresh .tick{animation:inkdraw .35s calc(var(--d,0s) + .7s) ease-out both}
+.memo .margin{margin:-.4rem 0 .6rem;text-align:right;transform:rotate(-2.5deg);transform-origin:right}
+.memo .margin.fresh{animation:inkfade .6s .3s ease-out both}
+@keyframes inkstrike{from{background-size:0 2px}}
+@keyframes inkfade{from{opacity:0;transform:rotate(-2deg) translateY(3px)}}
+@keyframes inkdraw{from{stroke-dashoffset:30}}
+@media (prefers-reduced-motion:reduce){.donelist *,.memo .margin{animation:none!important}}
+
+/* ---------- mode pill in header + quiet footer ---------- */
+.rolechip{display:inline-flex;align-items:center;gap:.3rem;margin-left:.6rem;vertical-align:middle;min-height:1.6rem}
+.rolechip.solo{background:transparent;color:var(--gold);box-shadow:inset 0 0 0 1px var(--gold-d)}
+.rolechip.solo:hover{background:#e0b8621a}
+.rolechip .caret{font-size:.65rem;opacity:.8}
+.casefoot{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:.5rem;margin-top:3rem;padding:1.2rem 1rem 2.5rem;border-top:1px solid var(--line);font:.75rem var(--mono);color:#8c806a;letter-spacing:.04em}
+.casefoot .link{font:700 .75rem var(--mono);color:#b3a78f;letter-spacing:.04em}
+.casefoot .link:hover{color:var(--red,#c0392b)}
+
+/* ---------- evidence: calmer unread, batches ---------- */
+.files .batch{grid-column:1/-1;margin:.9rem 0 0;font:700 .72rem var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--gold);display:flex;align-items:center;gap:.7rem}
+.files .batch::after{content:"";flex:1;height:1px;background:var(--line)}
+.files .batch:first-child{margin-top:0}
+.file.unread{border-color:var(--line);background:var(--panel);box-shadow:inset 3px 0 0 var(--gold)}
+.file.unread .ft b{color:var(--ink)}
+.file:not(.unread):not(.locked) .ft b{color:#cdbf9f;font-weight:400}
+.file .new{background:var(--gold)!important;box-shadow:0 0 0 3px #e0b86226}
+/* reader: pin to board */
+.reader-mid{display:flex;flex-direction:column;align-items:center;gap:.35rem}
+.docpin{display:inline-flex;align-items:center;gap:.35rem;background:transparent;color:var(--gold);border:1px solid var(--gold-d);border-radius:99px;padding:.35rem .85rem;font:700 .74rem var(--mono);cursor:pointer}
+.docpin svg{width:.95rem;height:.95rem}
+.docpin:hover:not(:disabled){background:var(--gold);color:#1a140e}
+.docpin:disabled{opacity:.6;cursor:default;border-style:dashed}
+/* interview: tape running, smaller empty box */
+.chat{min-height:7rem}
+.chat::before{content:"● REC";position:sticky;top:-.6rem;align-self:flex-end;margin:-.4rem -.3rem -.6rem 0;font:700 .62rem var(--mono);letter-spacing:.14em;color:#d0453a;background:#0f0b08;padding:.1rem .4rem;border-radius:3px;animation:recblink 1.6s steps(2,start) infinite;z-index:1}
+@keyframes recblink{50%{opacity:.35}}
+@media (prefers-reduced-motion:reduce){.chat::before{animation:none}}

@@ -40,7 +40,7 @@
   const cases = [];
   const store = (c) => {
     const K = "dd:" + c.id;
-    const base = { keys: [], answers: {}, read: {}, cleared: {}, hinted: {}, hintsUsed: {}, tries: {}, role: "solo", talk: {}, board: { pins: {}, links: [] }, stats: { wrong: 0 } };
+    const base = { keys: [], answers: {}, read: {}, cleared: {}, hinted: {}, hintsUsed: {}, tries: {}, typed: {}, inked: 0, role: "solo", talk: {}, board: { pins: {}, links: [] }, stats: { wrong: 0 } };
     const s = Object.assign(base, JSON.parse(localStorage.getItem(K) || "{}"));
     return { s, save: () => localStorage.setItem(K, JSON.stringify(s)), K };
   };
@@ -168,11 +168,11 @@
         <div class="topline"><a class="back" href="#/">← Archive</a><span class="topright"><button class="btn small" id="share" aria-label="Share progress">${icon("share")}<span class="lbl"> Share progress</span></button><span class="caseno">CASE No. ${esc(c.caseNo || "")}</span></span></div>
         <h1>${esc(c.title)}</h1><p class="meta">${esc(c.tagline)}</p>
         <div class="progress"><ol class="steps">${c.objectives.map((_, i) => `<li class="${i < n ? "on" : ""}" title="Objective ${i + 1}"></li>`).join("")}</ol>
-          <span class="meta">${closed ? "CASE CLOSED" : `${n} of ${t} objectives solved`}</span>${role() !== "solo" ? `<button type="button" class="rolechip" id="rolechip" title="Change how you're playing">Detective ${role()}</button>` : ""}</div>
+          <span class="meta">${closed ? "CASE CLOSED" : `${n} of ${t} objectives solved`}</span>${closed ? "" : `<button type="button" class="rolechip ${role() === "solo" ? "solo" : ""}" id="rolechip" aria-label="Playing ${role() === "solo" ? "solo" : `as Detective ${role()}`}. Change how you're playing">${role() === "solo" ? "Solo" : `Detective ${role()}`}<span class="caret" aria-hidden="true">▾</span></button>`}</div>
       </header>
       <nav class="tabs" aria-label="Case sections">${TAB_UI.map(([k, ic, l, pp]) => `<a href="#/${id}/${k}" class="${k === shownTab ? "on" : ""}"><span class="ti" aria-hidden="true">${ic}</span><span class="tl">${l}</span>${pp}</a>`).join("")}</nav>
       <main class="wrap rise ${tab === "board" ? "wide" : ""}" id="pane"></main>
-      <footer><button class="link" id="reset">Reset this case</button></footer>`;
+      <footer class="casefoot"><span>Case file stored on this device</span><span aria-hidden="true">·</span><button class="link" id="reset">Reset progress</button></footer>`;
     $("#reset").onclick = () => { if (confirm("Wipe ALL progress for this case on this device?")) { localStorage.removeItem(st.K); cur = null; caseView(id, "briefing"); } };
     $("#share").onclick = () => openSync();
     if ($("#rolechip")) $("#rolechip").onclick = () => openMode(true);
@@ -193,12 +193,13 @@
     el.innerHTML = `<div class="reader-bg"></div><div class="reader-box mode-box" role="dialog" aria-modal="true" aria-labelledby="mode-h">
       <p class="caseno">CASE No. ${esc(c.caseNo || "")}</p><h3 id="mode-h">How are you playing?</h3><p class="meta">${esc(c.title)}</p>
       <div class="duo-opts" role="radiogroup" aria-label="How are you playing?">${OPTS.map(([k, t, d]) => `<button type="button" class="duo-opt ${fromChip && cur0 === k ? "on" : ""}" role="radio" aria-checked="${fromChip && cur0 === k}" data-role="${k}"><b>${t}</b><span>${d}</span></button>`).join("")}</div>
-      <p class="meta mode-note">Playing as a pair? One picks A, the other B. You each read your files aloud and solve it together. You can change this later from the briefing.</p></div>`;
+      <p class="meta mode-note">Playing as a pair? One picks A, the other B. You each read your files aloud and solve it together. You can change this later from the header.</p></div>`;
     const done = (r) => { document.removeEventListener("keydown", onKey); el.remove(); st.s.role = r; st.s.modeSet = true; st.save(); sfx("pin", 0.8); route(true); };
     const onKey = (e) => { if (e.key === "Escape") done(fromChip ? cur0 : "solo"); };
     el.querySelectorAll(".duo-opt").forEach((b) => (b.onclick = () => done(b.dataset.role)));
     el.querySelector(".reader-bg").onclick = () => done(fromChip ? cur0 : "solo");
     document.addEventListener("keydown", onKey);
+    el._off = () => document.removeEventListener("keydown", onKey);
     document.body.appendChild(el);
     el.querySelector(".duo-opt").focus();
   }
@@ -216,11 +217,19 @@
       stats = `<div class="rank"><b>Rank: ${rank}</b><span>Lies cracked ${cracked}/${lies}</span><span>Connections ${st.s.board.links.length}/${cur.links.length}</span><span>Hints used ${levels} of ${c.objectives.length * 3}</span><span>Bad bluffs ${wrong}</span></div>`;
     }
     const done = !!last;
-    const who = role() === "solo" ? "Playing solo" : `Playing as Detective ${role()}`;
-    const modeLine = done ? "" : `<p class="modeline"><span>${who}</span><button type="button" class="link" id="changemode">Change</button></p>`;
     const gi = payloads.length, go = c.objectives[gi];
-    const nextCard = done ? "" : `<section class="next slip"><span class="kick">Assignment ${gi + 1} of ${c.objectives.length}</span><p>${esc(go.q)}</p>
-      <div class="next-actions"><a class="btn" href="#/${c.id}/evidence">Open the evidence box →</a><a class="btn ghost" href="#/${c.id}/objectives">Answer it</a></div></section>`;
+    // ink: solved assignments are crossed out in red pen, newly solved ones are drawn in
+    const T = c.objectives.length, fresh = Math.max(0, gi - (+st.s.inked || 0));
+    const TICK = `<svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13.5 9 19 21 5"/></svg>`;
+    const doneList = gi ? `<ol class="donelist">${c.objectives.slice(0, gi).map((o, k) => {
+      const isNew = k >= gi - fresh, d = isNew ? ` style="--d:${0.4 + (k - (gi - fresh)) * 0.7}s"` : "";
+      return `<li class="${isNew ? "fresh" : ""}"${d}><span class="q"><span class="strike">${esc(o.q)}</span></span><span class="pen">${st.s.typed[k] ? esc(st.s.typed[k]) : "solved"} ${TICK}</span></li>`;
+    }).join("")}</ol>` : "";
+    const nextCard = `<section class="next slip">${doneList}${done ? `<span class="kick">All ${T} objectives solved</span>` : `<span class="kick">Objective ${gi + 1} of ${T}</span><p>${esc(go.q)}</p>
+      <div class="next-actions"><a class="btn" href="#/${c.id}/evidence">Open the evidence box →</a><a class="btn ghost" href="#/${c.id}/objectives">Answer it</a></div>`}</section>`;
+    const note = gi === T - 1 ? "One left. Finish it." : `${gi} of ${T} down.${gi === 1 ? " Keep pulling the thread." : gi * 2 >= T ? " Past halfway." : ""}`;
+    const margin = gi && !done ? `<p class="pen margin${fresh ? " fresh" : ""}">${note}</p>` : "";
+    if (fresh) { st.s.inked = gi; st.save(); }
     const today = new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
     const firstRead = !st.s.briefed && !done;
     if (firstRead) { st.s.briefed = true; st.save(); }
@@ -230,10 +239,9 @@
         <span class="stampx" aria-hidden="true">${done ? "Closed" : "Reopened"}</span>
         <h2 class="memo-h">Memorandum</h2>
         <dl class="memo-meta"><dt>To</dt><dd>${role() === "solo" ? "Investigator on duty" : `Detective ${role()}`}</dd><dt>From</dt><dd>Cold Case Unit</dd><dt>Date</dt><dd>${today}</dd><dt>Re</dt><dd>${esc(c.title)}</dd>
-          <dt>Encl.</dt><dd>${c.docs0.length} files · ${c.suspects.length} suspects · ${c.objectives.length} questions to answer</dd></dl>
+          <dt>Encl.</dt><dd>${c.docs0.length} files · ${c.suspects.length} suspects · ${c.objectives.length} objectives</dd></dl>${margin}
         <div class="prose">${c.briefing}</div></article></div>` +
-      (last ? `<div class="closed-box"><h2>Case Closed</h2>${last.epilogue}${stats}</div>` : nextCard + modeLine);
-    if ($("#changemode")) $("#changemode").onclick = () => openMode(true);
+      (last ? nextCard + `<div class="closed-box"><h2>Case Closed</h2>${last.epilogue}${stats}</div>` : nextCard);
     if (firstRead) sfx("paper", 0.6);
   }
 
@@ -241,21 +249,23 @@
   function evidence(p) {
     const { docs, st } = cur;
     const groups = ["All", ...new Set(docs.map((d) => GROUPS[d.kind] || "Other"))];
-    p.innerHTML = `<h2 class="sect">Evidence Box <span class="meta">${role() === "solo" ? `${docs.length} files` : `${docs.filter(held).length} yours · ${docs.filter((d) => !held(d)).length} with Detective ${other()}`}</span></h2>
+    p.innerHTML = `<h2 class="sect">Evidence Box <span class="meta">${docs.filter((d) => held(d) && st.s.read[d.id]).length} of ${docs.filter(held).length} read${role() === "solo" ? "" : ` · ${docs.filter((d) => !held(d)).length} with Detective ${other()}`}</span></h2>
       <div class="tools"><input id="q" type="search" placeholder="Search the files…" value="${esc(query)}">
       <div class="chips">${groups.map((g) => `<button class="chip ${g === filter ? "on" : ""}" data-g="${g}">${g}</button>`).join("")}</div></div><div id="files" class="files"></div>`;
     const draw = () => {
       const q = query.toLowerCase();
       const list = docs.filter((d) => (filter === "All" || GROUPS[d.kind] === filter) && (!q || (d.title + (held(d) ? " " + d.body.replace(/<[^>]+>/g, " ") : "")).toLowerCase().includes(q)));
       list.sort((a, b) => b.stage - a.stage || held(b) - held(a));
-      $("#files").innerHTML = list.length ? list.map((d) => !held(d) ? `
+      const multi = new Set(list.map((d) => d.stage)).size > 1;
+      const head = (d, k) => multi && (k === 0 || list[k - 1].stage !== d.stage) ? `<h3 class="batch">${d.stage ? `Unlocked by objective ${d.stage}` : "Original case file"}</h3>` : "";
+      $("#files").innerHTML = list.length ? list.map((d, k) => head(d, k) + (!held(d) ? `
         <button class="file locked" data-id="${d.id}" aria-label="${esc(d.title)}, held by Detective ${d.owner}">
           <span class="ico">${icon("lock")}</span>
           <span class="ft"><b>${esc(d.title)}</b><small>${KIND[d.kind] || ""} · held by Detective ${d.owner}</small></span></button>` : `
         <button class="file ${d.kind} ${st.s.read[d.id] ? "" : "unread"}" data-id="${d.id}">
           ${icoOf(d)}
           <span class="ft"><b>${esc(d.title)}</b><small>${KIND[d.kind] || ""} · ${d.meta}</small></span>
-          ${st.s.read[d.id] ? "" : '<span class="new">NEW</span>'}</button>`).join("") : `<p class="meta">Nothing matches.</p>`;
+          ${st.s.read[d.id] ? "" : '<span class="new">NEW</span>'}</button>`)).join("") : `<p class="meta">Nothing matches.</p>`;
     };
     draw();
     $("#q").oninput = (e) => { query = e.target.value; draw(); };
@@ -506,7 +516,7 @@
           if (tries >= 3 && hintLevel(i) < 3) hb.classList.add("nudge");
           return;
         }
-        st.s.keys[i] = b64e(raw); st.s.answers[i] = norm(new FormData(e.target).get("a"));
+        st.s.keys[i] = b64e(raw); st.s.answers[i] = norm(new FormData(e.target).get("a")); st.s.typed[i] = String(new FormData(e.target).get("a")).trim().slice(0, 40);
         cur.payloads[i] = await readStage(c, i, st.s.keys[i]);
         rebuild(); st.save();
         const closed = i === c.objectives.length - 1, pl = cur.payloads[i];
@@ -613,6 +623,9 @@
     $("#reader-doc").innerHTML = `<article class="doc ${d.kind}"><h3>${esc(d.title)}</h3><div class="meta">${KIND[d.kind] || ""} · ${d.meta}</div>${d.body}</article>`;
     const wasOpen = !$("#reader").hidden;
     sfx("paper"); $("#reader").hidden = false; document.body.classList.add("noscroll"); if (!wasOpen) modalOpen($("#reader"));
+    const pref = "d:" + d.title, pinned = !!st.s.board.pins[pref], pb = $("#docpin");
+    pb.innerHTML = pinned ? `${icon("board")} On the board` : `${icon("board")} Pin to board`; pb.disabled = pinned;
+    pb.onclick = () => { st.s.board.pins[pref] = { x: 0.12 + Math.random() * 0.76, y: 0.1 + Math.random() * 0.78 }; st.save(); sfx("pin"); flash("Pinned to the board"); pb.innerHTML = `${icon("board")} On the board`; pb.disabled = true; };
     $("#pos").textContent = `${openIdx + 1} of ${viewList.length}`; $("#prev").disabled = openIdx <= 0; $("#next").disabled = openIdx >= viewList.length - 1;
     if (!st.s.read[d.id]) { st.s.read[d.id] = true; st.save(); }
     $(".reader-box", $("#reader")).scrollTop = 0;
@@ -644,7 +657,12 @@
     if (!id) return home();
     caseView(id, tab, sub, keepScroll === true);
   }
-  addEventListener("hashchange", () => route());
+  addEventListener("hashchange", () => {
+    if (!$("#reader").hidden) { $("#reader").hidden = true; document.body.classList.remove("noscroll"); modalClose(); }
+    if (!$("#picker").hidden) closePicker();
+    const m = document.getElementById("mode"); if (m) { m._off?.(); m.remove(); }
+    route();
+  });
 
   function loadScript(src) {
     return new Promise((res, rej) => { const s = document.createElement("script"); s.src = `${src}?v=${window.V || 0}`; s.onload = res; s.onerror = () => rej(new Error(src)); document.head.append(s); });
