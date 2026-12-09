@@ -132,7 +132,7 @@
         <ol class="how3"><li><b>1</b> Read the files</li><li><b>2</b> Catch them lying</li><li><b>3</b> Pin the clues</li></ol>
         ${cta ? `<a class="btn cta" href="#/${cases[cta[0]].id}">${cta[1]}: ${esc(cases[cta[0]].title)} →</a>` : ""}
         <p class="record">${solved} of ${cases.length} case${cases.length === 1 ? "" : "s"} closed</p></header>
-      <main class="wrap rise"><h2 class="sect">The Archive</h2><div class="shelf">` +
+      <main class="wrap rise"><h2 class="sect"><span class="tape">The Archive</span></h2><div class="shelf">` +
       cases.map((c, i) => {
         const n = prog[i], t = c.objectives.length, done = n === t;
         const label = done ? ["CLOSED", ""] : n ? ["IN PROGRESS", ""] : i === easiest && !anyProgress ? ["START HERE", "start"] : i === newest ? ["NEW", ""] : null;
@@ -249,7 +249,7 @@
   function evidence(p) {
     const { docs, st } = cur;
     const groups = ["All", ...new Set(docs.map((d) => GROUPS[d.kind] || "Other"))];
-    p.innerHTML = `<h2 class="sect">Evidence Box <span class="meta">${docs.filter((d) => held(d) && st.s.read[d.id]).length} of ${docs.filter(held).length} read${role() === "solo" ? "" : ` · ${docs.filter((d) => !held(d)).length} with Detective ${other()}`}</span></h2>
+    p.innerHTML = `<h2 class="sect"><span class="tape">Evidence Box</span> <span class="meta">${docs.filter((d) => held(d) && st.s.read[d.id]).length} of ${docs.filter(held).length} read${role() === "solo" ? "" : ` · ${docs.filter((d) => !held(d)).length} with Detective ${other()}`}</span></h2>
       <div class="tools"><input id="q" type="search" placeholder="Search the files…" value="${esc(query)}">
       <div class="chips">${groups.map((g) => `<button class="chip ${g === filter ? "on" : ""}" data-g="${g}">${g}</button>`).join("")}</div></div><div id="files" class="files"></div>`;
     const draw = () => {
@@ -260,13 +260,13 @@
       const head = (d, k) => multi && (k === 0 || list[k - 1].stage !== d.stage) ? `<h3 class="batch">${d.stage ? `Unlocked by objective ${d.stage}` : "Original case file"}</h3>` : "";
       $("#files").classList.toggle("untouched", !docs.some((d) => st.s.read[d.id]));
       $("#files").innerHTML = list.length ? list.map((d, k) => head(d, k) + (!held(d) ? `
-        <button class="file locked" data-id="${d.id}" aria-label="${esc(d.title)}, held by Detective ${d.owner}">
+        <button class="file locked" data-id="${d.id}" aria-label="${esc(d.title)}, held by Detective ${d.owner}"><span class="exno" aria-hidden="true">${String(cur.docs.indexOf(d) + 1).padStart(2, "0")}</span>
           <span class="ico">${icon("lock")}</span>
           <span class="ft"><b>${esc(d.title)}</b><small>${KIND[d.kind] || ""} · held by Detective ${d.owner}</small></span></button>` : `
-        <button class="file ${d.kind} ${st.s.read[d.id] ? "" : "unread"}" data-id="${d.id}">
-          ${icoOf(d)}
+        <button class="file ${d.kind} ${st.s.read[d.id] ? "read" : "unread"}" data-id="${d.id}">
+          <span class="exno" aria-hidden="true">${String(cur.docs.indexOf(d) + 1).padStart(2, "0")}</span>${icoOf(d)}
           <span class="ft"><b>${esc(d.title)}</b><small>${KIND[d.kind] || ""} · ${d.meta}</small></span>
-          ${st.s.read[d.id] ? "" : '<span class="new">NEW</span>'}</button>`)).join("") : `<p class="meta">Nothing matches.</p>`;
+          ${st.s.read[d.id] ? '<svg class="tick seen" viewBox="0 0 24 24" aria-label="read"><path d="M3 13.5 9 19 21 5"/></svg>' : '<span class="new">NEW</span>'}</button>`)).join("") : `<p class="meta">Nothing matches.</p>`;
     };
     draw();
     $("#q").oninput = (e) => { query = e.target.value; draw(); };
@@ -277,7 +277,7 @@
   // ---------- suspects hub ----------
   function suspects(p) {
     const { c, st } = cur;
-    p.innerHTML = `<h2 class="sect">Suspects &amp; Interviews</h2>
+    p.innerHTML = `<h2 class="sect"><span class="tape">Suspects &amp; Interviews</span></h2>
       <p class="meta">Question them, and when they lie, <b>present evidence</b> to break them. New questions appear as the case opens up.</p><div class="cards">` +
       c.suspects.map((s, i) => {
         const T = talkState(i), q = askable(i).length, out = st.s.cleared[i];
@@ -387,7 +387,7 @@
     const B = st.s.board;
     const items = [...docs.map((d) => ({ ref: "d:" + d.title, label: d.title, ico: ICON(d.kind), img: held(d) ? d.thumb : undefined })), ...c.suspects.map((s) => ({ ref: "s:" + s.name, label: s.name, ico: icon("user"), img: s.photo }))];
     const byRef = Object.fromEntries(items.map((i) => [i.ref, i]));
-    p.innerHTML = `<h2 class="sect">Evidence Board <span class="meta"><span id="cnt"></span></span></h2>
+    p.innerHTML = `<h2 class="sect"><span class="tape">Evidence Board</span> <span class="meta"><span id="cnt"></span></span></h2>
       <p class="meta">Pin files and suspects, drag them around, then <b>tap one pin, then another</b> to run a string between them. Keyboard: Tab to a pin, Enter to select it, arrow keys to move it (Shift for bigger steps). Real connections stay; false ones go slack.</p>
       <div class="boardwrap"><aside class="tray" id="tray"><h4>Pin to board</h4>${items.map((i) => `<button class="trayitem" data-ref="${esc(i.ref)}">${i.img ? `<img src="${esc(i.img)}" alt="" loading="lazy">` : `<span>${i.ico}</span>`}${esc(i.label)}</button>`).join("")}</aside>
       <div class="board" id="board"><svg id="strings" aria-hidden="true"></svg></div></div>
@@ -485,9 +485,9 @@
   // ---------- objectives ----------
   function objectives(p) {
     const { c, st, payloads } = cur;
-    p.innerHTML = `<h2 class="sect">Objectives</h2><div class="trail">` + c.objectives.map((o, i) => {
+    p.innerHTML = `<h2 class="sect"><span class="tape">Objectives</span></h2><div class="trail">` + c.objectives.map((o, i) => {
       const done = !!st.s.keys[i], open = i === 0 || !!st.s.keys[i - 1];
-      if (done) return `<div class="obj done"><span class="num">${icon("check")}</span><h3>Objective ${i + 1}</h3><p>${esc(o.q)}</p><p class="ok">${esc(payloads[i].msg)}</p></div>`;
+      if (done) return `<div class="obj done"><span class="num">${icon("check")}</span><span class="solvedstamp" aria-hidden="true">Solved</span><h3>Objective ${i + 1}</h3><p>${esc(o.q)}</p><p class="ok">${esc(payloads[i].msg)}</p></div>`;
       if (!open) return `<div class="obj locked"><span class="num">${i + 1}</span><h3>Objective ${i + 1}</h3><p class="meta">${icon("lock", "inline")} Solve objective ${i} to unlock.</p></div>`;
       return `<div class="obj open" data-i="${i}"><span class="num">${i + 1}</span><h3>Objective ${i + 1}</h3><p>${esc(o.q)}</p>
         <form><input name="a" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${esc(o.placeholder)}" required><button class="btn">Submit</button></form>
@@ -546,7 +546,8 @@
     const x = []; Object.entries(st.s.talk).forEach(([si, T]) => Object.keys(T.cracked).forEach((id) => x.push(si + ":" + id)));
     const l = st.s.board.links.map((k) => cur.links.findIndex((q) => linkKey(q) === k)).filter((i) => i >= 0);
     const r = Object.keys(st.s.cleared).filter((i) => st.s.cleared[i]);
-    return "DD1." + toB64u(JSON.stringify({ v: 1, c: c.id, o, x, l, r }));
+    const t = Object.fromEntries(Object.entries(st.s.typed || {}).filter(([i]) => st.s.keys[i]));
+    return "DD1." + toB64u(JSON.stringify({ v: 1, c: c.id, o, x, l, r, t }));
   }
   function parseCode(raw) {
     let t = (raw || "").trim();
@@ -567,7 +568,8 @@
         else if (v.startsWith("k:")) { await readStage(c, i, v.slice(2)); key = v.slice(2); }
       } catch { /* bad entry */ }
       if (!key) break;
-      st.s.keys[i] = key; cur.payloads[i] = await readStage(c, i, key); rebuild(); got.o++;
+      st.s.keys[i] = key; if (d.t?.[i]) st.s.typed[i] = String(d.t[i]).slice(0, 40);
+      cur.payloads[i] = await readStage(c, i, key); rebuild(); got.o++;
     }
     for (const e of d.x || []) {
       const [si, id] = e.split(":"), it = cur.talks[si]?.find((q) => q.id === id), T = it && talkState(+si);

@@ -427,7 +427,7 @@ html{scrollbar-color:#4a3b2e var(--bg)}
   .card .status{font-size:.82rem}
   .card .row{gap:.6rem}
   .card .row .btn{flex:1;display:flex;align-items:center;justify-content:center;min-height:2.75rem;font-size:.88rem}
-  .card .row .btn.small:not(.gold){color:var(--ink);border-color:#5a4a36}
+  .card .row .btn.small:not(.gold){color:var(--ink2);border-color:#2a211788}
 }
 
 /* phone tab bar: calmer active state, tidy badges */
@@ -628,3 +628,112 @@ button.rolechip{border:0;cursor:pointer}
 #next{grid-column:3;grid-row:1;justify-self:end}
 .docpin{grid-column:1/-1;grid-row:2;justify-self:center}
 .reader-nav{margin-top:.6rem;padding:.6rem;background:#130f0c;border:1px solid var(--line);border-radius:12px}
+
+/* =====================================================================
+   CASE-FILE THEME: paper, typed labels, label tape, stamps, red pen.
+   No pills, no glows: square corners and hard printed shadows.
+   ===================================================================== */
+:root{--r:4px;--ink2:#2a2118;--redink:#b3261e;--tape:#1c1a17}
+
+/* label-maker tape section headers */
+.sect{border-bottom:0;align-items:center;margin:1.8rem 0 1rem}
+.sect .tape{display:inline-block;background:var(--tape);color:#f1ece0;font:400 1rem var(--type);letter-spacing:.22em;text-transform:uppercase;
+  padding:.35rem .8rem .3rem;border-radius:2px;transform:rotate(-.8deg);box-shadow:0 2px 0 #000,inset 0 1px 0 #ffffff14;
+  text-shadow:0 1px 0 #000, 0 -1px 0 #ffffff26;background-image:linear-gradient(#ffffff0a,#0000 45%,#00000026)}
+.sect .meta{font:.8rem var(--mono);color:var(--dim)}
+
+/* buttons: square, typed, hard shadow */
+.btn{border-radius:3px;text-transform:uppercase;letter-spacing:.08em;font:700 .82rem var(--mono);padding:.72rem 1.15rem;border:2px solid #0000;box-shadow:3px 3px 0 #000;transition:transform .08s,box-shadow .08s}
+.btn:hover:not(:disabled){filter:none;transform:translate(-1px,-1px);box-shadow:4px 4px 0 #000}
+.btn:active:not(:disabled){transform:translate(2px,2px);box-shadow:1px 1px 0 #000}
+.btn.small{border-radius:3px;padding:.45rem .8rem;font-size:.74rem;box-shadow:2px 2px 0 #000}
+.btn.ghost{box-shadow:none}
+.btn.present{border-radius:3px;box-shadow:3px 3px 0 #000}
+
+/* folder tabs on desktop */
+@media (min-width:621px){
+  .tabs{gap:.2rem;padding:.55rem .6rem 0;align-items:flex-end;border-bottom:2px solid #6b5636}
+  .tabs a{border-radius:6px 6px 0 0;padding:.5rem 1.05rem .55rem;background:#211a14;border:1px solid #3d3228;border-bottom:0;color:var(--dim);margin-bottom:-2px}
+  .tabs a:hover{background:#2a211a;color:var(--ink)}
+  .tabs a.on{background:#c9a465;color:#1d1610;border-color:#c9a465;padding-top:.65rem;box-shadow:0 -2px 0 #e0c48a inset}
+  .tabs a.on .pip{box-shadow:0 0 0 2px #c9a465}
+}
+.pip{border-radius:3px}
+
+/* filter chips and search: typed index labels */
+.chip{border-radius:3px;text-transform:uppercase;letter-spacing:.08em;font-size:.72rem}
+.chip.on{background:var(--paper);color:var(--ink2);border-color:var(--paper)}
+#q{border-radius:3px;background:#0f0c09;font-family:var(--mono);font-size:.92rem}
+.rolechip{border-radius:3px;text-transform:uppercase}
+.casefoot{border-top-style:dashed}
+
+/* ---------- evidence: a typed exhibit log on one sheet of paper ---------- */
+#files{display:block;background:var(--paper);color:var(--ink2);border:0;border-radius:2px;padding:.6rem 0 .8rem;box-shadow:0 12px 30px #000b;
+  background-image:linear-gradient(90deg,#0000 3.1rem,#c0392b55 3.1rem,#c0392b55 calc(3.1rem + 1px),#0000 calc(3.1rem + 1px))}
+#files .file{display:flex;align-items:center;gap:.8rem;width:100%;min-height:0;background:transparent;border:0;border-radius:0;border-bottom:1px solid #5b7fa833;color:var(--ink2);padding:.62rem 1.1rem .62rem 0;box-shadow:none;transform:none}
+#files .file:last-child{border-bottom:0}
+#files .file:hover,#files .file:focus-visible{background:#f3df8e66;transform:none}
+#files .exno{flex:none;width:3.1rem;text-align:center;font:700 .78rem var(--mono);color:#a3322a}
+#files .ico{flex:none;width:1.9rem;height:1.9rem;background:transparent;border:0;color:#5f5240}
+#files .ico img,#files img.ico{border:2px solid #fff;box-shadow:0 1px 3px #0005;border-radius:1px}
+#files .ft b{font:700 .9rem/1.3 var(--mono);color:var(--ink2)}
+#files .ft small{color:#7a6c55;font-size:.76rem}
+#files .file.read .ft b{font-weight:400;color:#4a3f31}
+#files .file.read .ico{opacity:.75}
+#files .tick.seen{flex:none;margin-left:auto;width:1.25rem;height:1.25rem;fill:none;stroke:var(--redink);stroke-width:3;stroke-linecap:round;stroke-linejoin:round;transform:rotate(-6deg)}
+#files .new{margin-left:auto;width:.5rem;height:.5rem;background:#a3322a!important;box-shadow:none;animation:none}
+#files .batch{display:flex;margin:.4rem 0 0;padding:.7rem 1.1rem .35rem 3.1rem;background:transparent;border:0;font:700 .7rem var(--mono);letter-spacing:.16em;color:#a3322a}
+#files .batch::after{background:#a3322a55}
+#files .file.locked{opacity:1;border-style:solid;border-bottom:1px solid #5b7fa833;color:#8c806a}
+#files .file.locked .ft b,#files .file.locked .ft small{color:#9a8d76}
+#files .file.locked .ico{color:#9a8d76;background:transparent}
+#files>p.meta{padding:1rem 1.1rem 1rem 3.6rem;margin:0;color:#7a6c55}
+@media (max-width:620px){
+  #files{border:0;border-radius:2px;overflow:visible;background-color:var(--paper);background-image:linear-gradient(90deg,#0000 2.5rem,#c0392b55 2.5rem,#c0392b55 calc(2.5rem + 1px),#0000 calc(2.5rem + 1px))}
+  #files .file{border:0;border-bottom:1px solid #5b7fa833;padding:.6rem .8rem .6rem 0;gap:.6rem}
+  #files .file:hover,#files .file:focus-visible{background:#f3df8e66}
+  #files .exno{width:2.5rem;font-size:.72rem}
+  #files .ico{width:1.7rem;height:1.7rem;border:0}
+  #files .batch{padding:.7rem .8rem .35rem 2.5rem;background:transparent;border:0}
+}
+
+/* ---------- suspects: cream booking cards ---------- */
+.card.sus{background:var(--paper);color:var(--ink2);border:0;border-radius:2px;box-shadow:0 10px 24px #000a;padding:1rem 1rem .9rem;transform:rotate(var(--tilt,0deg))}
+.cards .card.sus:nth-child(3n+1){--tilt:-.6deg}.cards .card.sus:nth-child(3n+2){--tilt:.5deg}.cards .card.sus:nth-child(3n){--tilt:-.2deg}
+.card.sus:hover{transform:rotate(0deg) translateY(-2px)}
+.card.sus .mug{border:4px solid #fff;border-bottom-width:12px;border-radius:1px;box-shadow:0 3px 8px #0006}
+.card.sus .who h3{font:400 1.08rem var(--type);color:var(--ink2)}
+.card.sus .role{font:.74rem var(--mono);text-transform:uppercase;letter-spacing:.08em;color:#7a6c55}
+.card.sus .note{color:#3b3125;font-size:.9rem}
+.card.sus .status{color:#7a6c55;border-top:1px dashed #2a211733;padding-top:.5rem;margin-top:.5rem}
+.card.sus .status .ok{color:#2f6b2f;font-weight:700}
+.card.sus .status .pip{background:#a3322a}
+.card.sus .btn.small{background:transparent;color:var(--ink2);border:1px solid #2a211788;box-shadow:none}
+.card.sus .btn.small.gold{background:var(--ink2);color:var(--paper);border-color:var(--ink2);box-shadow:2px 2px 0 #0005}
+.card.sus .btn.small:hover{background:var(--ink2);color:var(--paper)}
+.card.sus.out{opacity:.62}
+.card.sus.out .who h3{text-decoration-color:var(--redink);text-decoration-thickness:2px}
+.card.sus .cleared{inset:auto -14px 18px -14px;background:none;color:var(--redink);border:2px solid var(--redink);font:400 .62rem var(--type);letter-spacing:.14em;background-color:#efe6d2dd}
+
+/* ---------- objectives: a fill-in form ---------- */
+.obj{border-radius:2px}
+.obj.open{background:var(--paper);color:var(--ink2);border:0;box-shadow:0 12px 28px #000b;border-top:6px solid #a3322a}
+.obj.open h3{color:#a3322a}
+.obj.open>p{font:400 1.06rem/1.5 var(--type);color:#1d1610}
+.obj.open .num{background:var(--ink2);color:var(--paper);border-color:var(--ink2);border-radius:2px}
+.obj.open input{background:transparent;color:var(--ink2);border:0;border-bottom:2px solid var(--ink2);border-radius:0;font:400 1.15rem var(--type);padding:.45rem .2rem}
+.obj.open input::placeholder{color:#9a8d76}
+.obj.open input:focus{outline:none;background:#f3df8e55}
+.obj.open .btn{background:var(--ink2);color:var(--paper);box-shadow:3px 3px 0 #0005}
+.obj.open .msg.bad{color:var(--redink)}.obj.open .msg.ok,.obj.open .ok{color:#2f6b2f}
+.obj.open .hintbtn{border-radius:3px;color:var(--ink2);border-color:#2a211788;text-transform:uppercase;letter-spacing:.06em;font-size:.72rem}
+.obj.open .hintbtn:hover{background:var(--ink2);color:var(--paper)}
+.obj.open .hints .hint{background:#f3df8e;color:#3a2f16;border:0;padding:.6rem .8rem;font-style:normal;box-shadow:0 3px 8px #0003;transform:rotate(-.4deg)}
+.obj.open .hints .hint b{color:#a3322a}
+.obj.open .hints .quote i{color:#7a6c55}
+.obj.done{background:#211a14;border:1px solid #3d3228;overflow:hidden}
+.obj.done .num{border-radius:2px}
+.obj .solvedstamp{position:absolute;top:.8rem;right:1rem;border:3px double var(--redink);color:#e0675b;font:400 .8rem var(--type);letter-spacing:.2em;text-transform:uppercase;padding:.05rem .5rem;transform:rotate(-7deg);opacity:.85}
+.obj.locked .num{border-radius:2px}
+@media (max-width:520px){.obj .solvedstamp{top:.6rem;right:.6rem;font-size:.66rem}}
+.audio button,.topright .btn.small,#share{border-radius:4px}
