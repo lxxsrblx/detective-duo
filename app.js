@@ -244,14 +244,40 @@
     }); };
   }
 
+  // ---------- modal focus management ----------
+  const FOCUSABLE = 'button:not([disabled]), textarea, input, select, a[href], [tabindex]:not([tabindex="-1"])';
+  let modalOpener = null;
+  function modalOpen(root) {
+    if (!modalOpener) modalOpener = document.activeElement;
+    for (const sel of ["#app", ".audio"]) { const el = $(sel); if (el) el.inert = true; }
+    const first = $(FOCUSABLE, $(".reader-box", root));
+    if (first) first.focus();
+  }
+  function modalClose() {
+    for (const sel of ["#app", ".audio"]) { const el = $(sel); if (el) el.inert = false; }
+    const back = modalOpener; modalOpener = null;
+    if (back && back.isConnected) back.focus();
+  }
+  addEventListener("keydown", (e) => {
+    if (e.key !== "Tab") return;
+    const open = ["#sync", "#picker", "#reader"].map((x) => $(x)).find((el) => !el.hidden);
+    if (!open) return;
+    const items = [...open.querySelectorAll(".reader-box " + FOCUSABLE.split(", ").join(", .reader-box "))].filter((el) => el.offsetParent !== null);
+    if (!items.length) return;
+    const a = items[0], z = items[items.length - 1];
+    if (!open.contains(document.activeElement)) { e.preventDefault(); a.focus(); }
+    else if (e.shiftKey && document.activeElement === a) { e.preventDefault(); z.focus(); }
+    else if (!e.shiftKey && document.activeElement === z) { e.preventDefault(); a.focus(); }
+  });
+
   // ---------- evidence picker (for interviews) ----------
   function openPicker(cb) {
     const list = [...cur.docs].sort((a, b) => b.stage - a.stage);
     $("#picker-list").innerHTML = list.map((d) => `<button class="file" data-t="${esc(d.title)}">${icoOf(d)}<span class="ft"><b>${esc(d.title)}</b><small>${KIND[d.kind] || ""} · ${d.meta}</small></span></button>`).join("");
-    $("#picker").hidden = false; document.body.classList.add("noscroll");
+    $("#picker").hidden = false; document.body.classList.add("noscroll"); modalOpen($("#picker"));
     $("#picker-list").onclick = (e) => { const f = e.target.closest(".file"); if (!f) return; const t = f.dataset.t; closePicker(); cb(t); };
   }
-  function closePicker() { $("#picker").hidden = true; document.body.classList.remove("noscroll"); }
+  function closePicker() { $("#picker").hidden = true; document.body.classList.remove("noscroll"); modalClose(); }
   $("#picker").addEventListener("click", (e) => { if (e.target.closest("[data-pclose]")) closePicker(); });
 
   // ---------- evidence board ----------
@@ -261,7 +287,7 @@
     const items = [...docs.map((d) => ({ ref: "d:" + d.title, label: d.title, ico: ICON[d.kind] || "📄", img: d.thumb })), ...c.suspects.map((s) => ({ ref: "s:" + s.name, label: s.name, ico: "👤", img: s.photo }))];
     const byRef = Object.fromEntries(items.map((i) => [i.ref, i]));
     p.innerHTML = `<h2 class="sect">Evidence Board <span class="meta"><span id="cnt"></span></span></h2>
-      <p class="meta">Pin files and suspects, drag them around, then <b>tap one pin, then another</b> to run a string between them. Real connections stay; false ones go slack.</p>
+      <p class="meta">Pin files and suspects, drag them around, then <b>tap one pin, then another</b> to run a string between them. Keyboard: Tab to a pin, Enter to select it, arrow keys to move it (Shift for bigger steps). Real connections stay; false ones go slack.</p>
       <div class="boardwrap"><aside class="tray" id="tray"><h4>Pin to board</h4>${items.map((i) => `<button class="trayitem" data-ref="${esc(i.ref)}">${i.img ? `<img src="${esc(i.img)}" alt="" loading="lazy">` : `<span>${i.ico}</span>`}${esc(i.label)}</button>`).join("")}</aside>
       <div class="board" id="board"><svg id="strings" aria-hidden="true"></svg></div></div>
       <div id="found"></div>`;
@@ -289,7 +315,7 @@
       const it = byRef[ref]; if (!it) return;
       let el = [...boardEl.querySelectorAll(".pin")].find((e) => e.dataset.pin === ref);
       if (!el) {
-        el = document.createElement("div"); el.className = "pin " + (ref[0] === "s" ? "sus" : "doc"); el.dataset.pin = ref; el.tabIndex = 0;
+        el = document.createElement("div"); el.className = "pin " + (ref[0] === "s" ? "sus" : "doc"); el.dataset.pin = ref; el.tabIndex = 0; el.setAttribute("role", "button"); el.setAttribute("aria-pressed", "false"); el.setAttribute("aria-label", it.label + (ref[0] === "s" ? ", suspect" : ", document") + ". Enter to select for a string, arrow keys to move.");
         el.style.setProperty("--tilt", ((ref.length * 7) % 5) - 2 + "deg");
         el.innerHTML = `<span class="push"></span>${it.img ? `<img src="${esc(it.img)}" alt="" draggable="false">` : ""}<span class="pl">${it.img ? "" : it.ico + " "}${esc(it.label)}</span><button class="px" aria-label="Unpin" title="Unpin">×</button>`;
         boardEl.append(el); wire(el, ref);
@@ -312,10 +338,19 @@
         pinEl(ref); strings();
       });
       el.addEventListener("pointerup", () => { if (!drag) return; const moved = drag.moved; drag = null; el.classList.remove("drag"); if (moved) st.save(); else pressed(ref); });
-      el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pressed(ref); } });
+      el.addEventListener("keydown", (e) => {
+        if (e.target !== el) return;
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pressed(ref); return; }
+        const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+        if (!d) return;
+        e.preventDefault();
+        const step = e.shiftKey ? 0.1 : 0.03, o = B.pins[ref];
+        B.pins[ref] = { x: Math.min(0.93, Math.max(0.07, o.x + d[0] * step)), y: Math.min(0.94, Math.max(0.06, o.y + d[1] * step)) };
+        pinEl(ref); strings(); st.save();
+      });
       $(".px", el).onclick = () => { delete B.pins[ref]; if (sel === ref) sel = null; el.remove(); st.save(); strings(); };
     }
-    function mark() { boardEl.querySelectorAll(".pin").forEach((e) => e.classList.toggle("sel", e.dataset.pin === sel)); }
+    function mark() { boardEl.querySelectorAll(".pin").forEach((e) => { const on = e.dataset.pin === sel; e.classList.toggle("sel", on); e.setAttribute("aria-pressed", String(on)); }); }
     function pressed(ref) {
       sfx("pin", 0.8);
       if (!sel) { sel = ref; return mark(); }
@@ -383,7 +418,7 @@
 
   function flash(t) {
     document.querySelectorAll(".toast").forEach((e) => e.remove());
-    const el = document.createElement("div"); el.className = "toast"; el.textContent = t; document.body.append(el);
+    const el = document.createElement("div"); el.className = "toast"; el.setAttribute("role", "status"); el.textContent = t; document.body.append(el);
     setTimeout(() => el.remove(), 3200);
   }
 
@@ -455,10 +490,10 @@
         location.hash = `#/${cur.c.id}/briefing`; route();
       } catch (e) { m.className = "msg bad"; m.textContent = e.message; }
     };
-    $("#sync").hidden = false; document.body.classList.add("noscroll");
+    $("#sync").hidden = false; document.body.classList.add("noscroll"); modalOpen($("#sync"));
   }
   function closeSync() {
-    $("#sync").hidden = true; document.body.classList.remove("noscroll");
+    $("#sync").hidden = true; document.body.classList.remove("noscroll"); modalClose();
     if (location.hash.includes("/sync/") && cur) history.replaceState(null, "", `#/${cur.c.id}/briefing`);
   }
   $("#sync").addEventListener("click", (e) => { if (e.target.closest("[data-sclose]")) closeSync(); });
@@ -473,14 +508,15 @@
   function showDoc() {
     const d = viewList[openIdx], { st } = cur;
     $("#reader-doc").innerHTML = `<article class="doc ${d.kind}"><h3>${esc(d.title)}</h3><div class="meta">${KIND[d.kind] || ""} · ${d.meta}</div>${d.body}</article>`;
-    sfx("paper"); $("#reader").hidden = false; document.body.classList.add("noscroll");
+    const wasOpen = !$("#reader").hidden;
+    sfx("paper"); $("#reader").hidden = false; document.body.classList.add("noscroll"); if (!wasOpen) modalOpen($("#reader"));
     $("#prev").disabled = openIdx <= 0; $("#next").disabled = openIdx >= viewList.length - 1;
     if (!st.s.read[d.id]) { st.s.read[d.id] = true; st.save(); }
     $(".reader-box", $("#reader")).scrollTop = 0;
   }
   function closeDoc() {
     if ($("#reader").hidden) return;
-    $("#reader").hidden = true; document.body.classList.remove("noscroll");
+    $("#reader").hidden = true; document.body.classList.remove("noscroll"); modalClose();
     if (cur) route(true);
   }
   $("#reader").addEventListener("click", (e) => { if (e.target.closest("[data-close]")) closeDoc(); });
