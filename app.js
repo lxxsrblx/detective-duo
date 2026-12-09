@@ -9,6 +9,7 @@
   const norm = (s) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const pick = (a) => a[Math.floor(Math.random() * a.length)];
+  const sfx = (n, v) => { try { window.SFX && window.SFX.play(n, v); } catch { /* sound is optional */ } };
 
   const GROUPS = { report: "Reports", transcript: "Statements", diary: "Personal", letter: "Personal", memo: "Personal", ledger: "Records", log: "Records", form: "Records", list: "Records", map: "Records", news: "Press", photo: "Photos" };
   const ICON = { report: "📋", transcript: "🎙️", diary: "📓", letter: "✉️", memo: "⚖️", ledger: "📒", log: "🕒", form: "🗂️", list: "📃", map: "🗺️", news: "📰", photo: "📷" };
@@ -219,7 +220,7 @@
       </div>`;
     const chat = $("#chat"); const bottom = () => chat.lastElementChild?.scrollIntoView({ block: "nearest" });
     bottom();
-    const type = async () => { chat.insertAdjacentHTML("beforeend", '<div class="msg them typing"><i></i><i></i><i></i></div>'); bottom(); await sleep(650); $(".typing", chat)?.remove(); };
+    const type = async () => { chat.insertAdjacentHTML("beforeend", '<div class="msg them typing"><i></i><i></i><i></i></div>'); bottom(); const iv = setInterval(() => sfx("key", 0.8), 85); await sleep(650); clearInterval(iv); $(".typing", chat)?.remove(); sfx("pop"); };
     const lock = (v) => { busy = v; p.querySelectorAll("button").forEach((b) => (b.disabled = v)); };
 
     p.querySelector(".qs").onclick = async (e) => {
@@ -230,15 +231,15 @@
       await type(); T.log.push({ t: "a", text: it.a }); st.save(); busy = false; talkView(p, si);
     };
     $("#present").onclick = () => { if (!busy) openPicker(async (title) => {
-      lock(true);
+      lock(true); sfx("paper");
       T.log.push({ t: "p", text: title }); chat.insertAdjacentHTML("beforeend", bubble({ t: "p", text: title })); bottom();
       await type();
       const h = await sha(title), lies = cur.talks[si].filter((it) => it.lie);
       const hit = lies.find((it) => T.asked[it.id] && !T.cracked[it.id] && it.lie.proof.includes(h));
-      if (hit) { T.cracked[hit.id] = true; T.log.push({ t: "c", text: hit.lie.crack }); flash("Breakthrough! They're rattled."); }
+      if (hit) { T.cracked[hit.id] = true; T.log.push({ t: "c", text: hit.lie.crack }); sfx("sting"); flash("Breakthrough! They're rattled."); }
       else if (lies.some((it) => T.cracked[it.id] && it.lie.proof.includes(h))) T.log.push({ t: "a", text: "You've already made that point." });
       else if (lies.some((it) => !T.asked[it.id] && it.lie.proof.includes(h))) T.log.push({ t: "n", text: "They glance at it, unbothered. You haven't asked them anything yet that it contradicts. Try a few questions first." });
-      else { st.s.stats.wrong++; T.log.push({ t: "a", text: pick(S.deflect || ["That means nothing to me."]) }); }
+      else { st.s.stats.wrong++; sfx("wrong", 0.7); T.log.push({ t: "a", text: pick(S.deflect || ["That means nothing to me."]) }); }
       st.save(); busy = false; talkView(p, si);
     }); };
   }
@@ -316,6 +317,7 @@
     }
     function mark() { boardEl.querySelectorAll(".pin").forEach((e) => e.classList.toggle("sel", e.dataset.pin === sel)); }
     function pressed(ref) {
+      sfx("pin", 0.8);
       if (!sel) { sel = ref; return mark(); }
       if (sel === ref) { sel = null; return mark(); }
       const a = sel; sel = null; mark(); attempt(a, ref);
@@ -325,15 +327,16 @@
       if (l) {
         const k = keyOf(l);
         if (B.links.includes(k)) return flash("You've already strung those together.");
-        B.links.push(k); st.save(); strings(); found(); flash("Connection found!");
+        B.links.push(k); st.save(); strings(); found(); sfx("twang"); flash("Connection found!");
       } else {
-        strings(curve(center(a), center(b), "str snap")); flash("The string goes slack. Nothing connects these. Yet.");
+        strings(curve(center(a), center(b), "str snap")); sfx("slack"); flash("The string goes slack. Nothing connects these. Yet.");
         setTimeout(() => { if ($("#strings")) strings(); }, 900);
       }
     }
     $("#tray").onclick = (e) => {
       const b = e.target.closest(".trayitem"); if (!b) return;
       const ref = b.dataset.ref;
+      sfx("pin");
       if (!B.pins[ref]) { B.pins[ref] = { x: 0.12 + Math.random() * 0.76, y: 0.1 + Math.random() * 0.78 }; st.save(); }
       const el = pinEl(ref); strings();
       el.classList.add("ping"); setTimeout(() => el.classList.remove("ping"), 600);
@@ -358,17 +361,18 @@
     }).join("") + `</div>`;
     p.querySelectorAll(".obj[data-i]").forEach((box) => {
       const i = +box.dataset.i, msg = $(".msg", box), hint = $(".hint", box);
-      $(".hintbtn", box).onclick = (e) => { hint.hidden = !hint.hidden; st.s.hinted[i] = !hint.hidden; if (!hint.hidden) st.s.hintsUsed[i] = true; st.save(); e.target.textContent = hint.hidden ? "Need a hint?" : "Hide hint"; };
+      $(".hintbtn", box).onclick = (e) => { hint.hidden = !hint.hidden; st.s.hinted[i] = !hint.hidden; if (!hint.hidden) { st.s.hintsUsed[i] = true; sfx("paper", 0.7); } st.save(); e.target.textContent = hint.hidden ? "Need a hint?" : "Hide hint"; };
       $("form", box).onsubmit = async (e) => {
         e.preventDefault();
         const btn = $("button.btn", box); btn.disabled = true; msg.className = "msg"; msg.textContent = "Checking…";
         const raw = await tryUnlock(c.objectives[i], new FormData(e.target).get("a"));
         btn.disabled = false;
-        if (!raw) { msg.className = "msg bad"; msg.textContent = "Not quite. Go back through the files."; return; }
+        if (!raw) { sfx("wrong"); msg.className = "msg bad"; msg.textContent = "Not quite. Go back through the files."; return; }
         st.s.keys[i] = b64e(raw); st.s.answers[i] = norm(new FormData(e.target).get("a"));
         cur.payloads[i] = await readStage(c, i, st.s.keys[i]);
         rebuild(); st.save();
         const closed = i === c.objectives.length - 1, pl = cur.payloads[i];
+        sfx(closed ? "closed" : "solve");
         const target = `#/${c.id}/${closed ? "briefing" : "evidence"}`;
         if (location.hash === target) route(); else location.hash = target;
         const nq = (pl.talks || []).length;
@@ -433,7 +437,7 @@
     return got;
   }
   function copyText(t, ok) {
-    const done = () => flash(ok);
+    const done = () => { sfx("ding"); flash(ok); };
     if (navigator.clipboard?.writeText) navigator.clipboard.writeText(t).then(done, () => fallbackCopy(t, done)); else fallbackCopy(t, done);
   }
   function fallbackCopy(t, done) { const ta = $("#sync-out"); ta.value = t; ta.select(); try { document.execCommand("copy"); done(); } catch { flash("Select the code and copy it manually."); } }
@@ -447,7 +451,7 @@
       try {
         const got = await mergeCode($("#sync-in").value);
         const parts = [got.o && `${got.o} objective${got.o > 1 ? "s" : ""}`, got.x && `${got.x} cracked lie${got.x > 1 ? "s" : ""}`, got.l && `${got.l} connection${got.l > 1 ? "s" : ""}`].filter(Boolean);
-        closeSync(); flash(parts.length ? "Caught up: " + parts.join(", ") + "." : "You're already up to date.");
+        closeSync(); sfx("ding"); flash(parts.length ? "Caught up: " + parts.join(", ") + "." : "You're already up to date.");
         location.hash = `#/${cur.c.id}/briefing`; route();
       } catch (e) { m.className = "msg bad"; m.textContent = e.message; }
     };
@@ -469,7 +473,7 @@
   function showDoc() {
     const d = viewList[openIdx], { st } = cur;
     $("#reader-doc").innerHTML = `<article class="doc ${d.kind}"><h3>${esc(d.title)}</h3><div class="meta">${KIND[d.kind] || ""} · ${d.meta}</div>${d.body}</article>`;
-    $("#reader").hidden = false; document.body.classList.add("noscroll");
+    sfx("paper"); $("#reader").hidden = false; document.body.classList.add("noscroll");
     $("#prev").disabled = openIdx <= 0; $("#next").disabled = openIdx >= viewList.length - 1;
     if (!st.s.read[d.id]) { st.s.read[d.id] = true; st.save(); }
     $(".reader-box", $("#reader")).scrollTop = 0;
@@ -489,6 +493,10 @@
     if (e.key === "Escape") closeDoc();
     if (e.key === "ArrowLeft") $("#prev").click();
     if (e.key === "ArrowRight") $("#next").click();
+  });
+
+  document.addEventListener("click", (e) => {
+    if (e.target.closest(".tabs a, .folder:not(.empty), .back, .chip, .btn.small, .reader-nav button, .link:not(.hintbtn), .qbtn")) sfx("click");
   });
 
   // ---------- router ----------
