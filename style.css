@@ -1178,3 +1178,27 @@ button.rolechip{border:0;cursor:pointer}
   .tools .chips{flex-wrap:wrap;overflow:visible;margin-right:0;padding-right:0}
   .tools .chip{min-height:2.2rem;padding:.35rem .75rem}
 }
+
+/* show your partner a file */
+.docpin[hidden],.rn-pager[hidden]{display:none!important}
+.showcard{position:fixed;left:50%;top:.8rem;transform:translateX(-50%);z-index:70;display:flex;align-items:center;gap:.7rem;width:min(30rem,calc(100vw - 1.6rem));padding:.7rem .7rem .7rem .9rem;background:var(--paper,#efe4c9);color:var(--ink2,#2a2117);border-radius:4px;box-shadow:0 10px 30px #000c,0 0 0 1px #0003;animation:scdrop .35s cubic-bezier(.2,1.4,.5,1)}
+.showcard p{flex:1;margin:0;font:.84rem/1.35 var(--mono)}
+.showcard .sc-from{display:block;font-size:.74rem;opacity:.7}
+.showcard .sc-ico{flex:none;display:grid;place-items:center;width:2.2rem;height:2.2rem;border-radius:50%;background:#2a211714;color:#7a2f27}
+.showcard .sc-ico .i{width:1.15rem;height:1.15rem}
+.showcard .btn{flex:none;width:auto;min-height:2.4rem}
+.showcard .sc-x{flex:none;width:2rem;height:2rem;border:0;border-radius:50%;background:none;color:inherit;opacity:.6;cursor:pointer;font-size:.9rem}
+.showcard .sc-x:hover{opacity:1;background:#2a211714}
+@keyframes scdrop{from{opacity:0;transform:translate(-50%,-1.2rem)}}
+@media (prefers-reduced-motion:reduce){.showcard{animation:none}}
+.shownby{display:flex;align-items:center;gap:.45rem;margin:0 3rem .7rem 0;padding:.45rem .7rem;border-radius:3px;background:#5fbf6a1f;color:#a7dcae;font:700 .74rem var(--mono);letter-spacing:.06em;text-transform:uppercase}
+.shownby .i{width:1rem;height:1rem}
+@media (max-width:620px){.showcard{top:.5rem;gap:.5rem;padding:.6rem .5rem .6rem .7rem}.showcard .sc-ico{display:none}.showcard p{font-size:.8rem}}
+@media (max-width:620px){
+  /* Prev/Next + Show + Pin + Notes on one line */
+  #reader .reader-nav{gap:.35rem;padding:.5rem .5rem}
+  #reader .reader-acts{flex-wrap:nowrap;gap:.3rem}
+  #reader .reader-nav button{padding:0 .55rem;gap:.3rem;letter-spacing:.02em}
+  #reader .reader-nav .rn-pager button{width:2.3rem;padding:0}
+  #reader .reader-pos{font-size:.68rem;white-space:nowrap}
+}

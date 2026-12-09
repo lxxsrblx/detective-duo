@@ -96,11 +96,6 @@
     return best && best.length > 240 ? best.slice(0, 237) + "…" : best;
   }
   const hintLevel = (i) => Math.min(3, +cur.st.s.hinted[i] || 0);
-  // every two real board connections pay for one hint step; loose strings count as bad guesses
-  const hintsTaken = () => Object.values(cur.st.s.hinted).reduce((a, v) => a + Math.min(3, +v || 0), 0);
-  const freeHints = () => Math.floor(cur.st.s.board.links.length / 2);
-  const freeLeft = () => Math.max(0, freeHints() - hintsTaken());
-  const badGuesses = () => cur.st.s.stats.wrong + (cur.st.s.stats.slack || 0);
   function hintHtml(i) {
     const lvl = hintLevel(i), o = cur.c.objectives[i];
     let h = "";
@@ -114,7 +109,7 @@
     }
     return h;
   }
-  const hintLabel = (i) => ["Need a hint?", "Show likely files (2 of 3)", "Show closest passage (3 of 3)"][hintLevel(i)] + (freeLeft() ? ` · free (${freeLeft()} earned on the board)` : "");
+  const hintLabel = (i) => ["Need a hint?", "Show likely files (2 of 3)", "Show closest passage (3 of 3)"][hintLevel(i)];
 
   // ---------- views ----------
   const app = $("#app");
@@ -189,6 +184,7 @@
     ({ briefing, evidence, suspects, board, objectives }[tab] || ((p) => talkView(p, +sub)))(pane);
     if (!keepScroll) scrollTo(0, 0);
     liveChip(); liveDrain();
+    if (showCard) { renderShowCard(); if (showCard.go) showCardAct(); }
     if (tab === "objectives" && sub === "accuse") { history.replaceState(null, "", `#/${id}/objectives`); if (n < t && isAccuse(n)) openAccuse(n); }
     if (liveCode) { history.replaceState(null, "", `#/${id}/briefing`); openSync(); liveJoinUI(liveCode); }
     else if (syncCode) openSync(syncCode);
@@ -223,9 +219,8 @@
     if (last) {
       const lies = cur.talks.flat().filter((it) => it.lie).length;
       const cracked = Object.values(st.s.talk).reduce((a, T) => a + Object.keys(T.cracked).length, 0);
-      const wrong = badGuesses(), taken = hintsTaken(), free = Math.min(taken, freeHints()), levels = taken - free;
-      const rank = levels === 0 && wrong <= 3 ? "Inspector" : levels <= c.objectives.length && wrong <= 8 ? "Detective" : "Rookie Sleuth";
-      stats = `<div class="rank"><b>Rank: ${rank}</b><span>Lies cracked ${cracked}/${lies}</span><span>Connections ${st.s.board.links.length}/${cur.links.length}</span><span>Hints used ${taken} of ${c.objectives.length * 3}${free ? ` (${free} free)` : ""}</span><span>Bad bluffs ${st.s.stats.wrong}</span><span>Loose strings ${st.s.stats.slack || 0}</span></div>`;
+      const read = cur.docs.filter((d) => held(d) && st.s.read[d.id]).length, held0 = cur.docs.filter(held).length;
+      stats = `<div class="rank recap"><b>Your casework</b><span>Files read ${read}/${held0}</span><span>Lies cracked ${cracked}/${lies}</span><span>Connections ${st.s.board.links.length}/${cur.links.length}</span></div>`;
     }
     const done = !!last;
     const gi = payloads.length, go = c.objectives[gi];
@@ -273,7 +268,7 @@
       $("#files").innerHTML = list.length ? list.map((d, k) => head(d, k) + (!held(d) ? `
         <button class="file locked" data-id="${d.id}" aria-label="${esc(d.title)}, held by Detective ${d.owner}"><span class="exno" aria-hidden="true">${String(cur.docs.indexOf(d) + 1).padStart(2, "0")}</span>
           <span class="ico">${icon("lock")}</span>
-          <span class="ft"><b>${esc(d.title)}</b><small>${KIND[d.kind] || ""} · held by Detective ${d.owner}</small></span></button>` : `
+          <span class="ft"><b>${esc(d.title)}</b><small>${KIND[d.kind] || ""} · held by Detective ${d.owner}${partner() ? " · tap to ask for it" : ""}</small></span></button>` : `
         <button class="file ${d.kind} ${st.s.read[d.id] ? "read" : "unread"}" data-id="${d.id}">
           <span class="exno" aria-hidden="true">${String(cur.docs.indexOf(d) + 1).padStart(2, "0")}</span>${icoOf(d)}
           <span class="ft"><b>${markIn(d.title, q)}</b><small>${KIND[d.kind] || ""} · ${d.meta}</small>${snip(d, q)}</span>
@@ -282,7 +277,12 @@
     draw();
     $("#q").oninput = (e) => { query = e.target.value; draw(); };
     p.querySelectorAll(".chip").forEach((b) => (b.onclick = () => { filter = b.dataset.g; evidence(p); }));
-    $("#files").onclick = (e) => { const f = e.target.closest(".file"); if (!f) return; if (f.classList.contains("locked")) return flash(partnerMsg()); openDoc(f.dataset.id, query); };
+    $("#files").onclick = (e) => { const f = e.target.closest(".file"); if (!f) return; if (f.classList.contains("locked")) {
+        const d = cur.docs.find((x) => x.id === f.dataset.id), p = partner();
+        if (!p || !d) return flash(partnerMsg());
+        liveSend("ask", d); sfx("pin"); return flash(`Asked ${pWho(p)} to show you "${d.title}"`);
+      }
+      openDoc(f.dataset.id, query); };
   }
   const plainCache = new Map();
   function docText(d) {
@@ -379,7 +379,7 @@
       if (hit) { T.cracked[hit.id] = true; freshCrack = true; T.log.push({ t: "c", text: hit.lie.crack }); sfx("sting"); flash("Breakthrough! They're rattled."); }
       else if (lies.some((it) => T.cracked[it.id] && it.lie.proof.includes(h))) T.log.push({ t: "a", text: "You've already made that point." });
       else if (lies.some((it) => !T.asked[it.id] && it.lie.proof.includes(h))) T.log.push({ t: "n", text: "They glance at it, unbothered. You haven't asked them anything yet that it contradicts. Try a few questions first." });
-      else { st.s.stats.wrong++; sfx("wrong", 0.7); T.log.push({ t: "a", text: pick(S.deflect || ["That means nothing to me."]) }); }
+      else { sfx("wrong", 0.7); T.log.push({ t: "a", text: pick(S.deflect || ["That means nothing to me."]) }); }
       st.save(); busy = false; talkView(p, si);
     }); };
   }
@@ -414,8 +414,8 @@
 
   // ---------- evidence picker (for interviews) ----------
   function openPicker(cb) {
-    const list = [...cur.docs].sort((a, b) => b.stage - a.stage), w = badGuesses();
-    $("#picker-note").innerHTML = `Pick the file that proves them wrong. <b>A wrong pick costs rank</b>: Inspector allows 3 bad guesses, Detective 8. <span class="${w > 3 ? "over" : ""}">Bad guesses so far: ${w}</span>`;
+    const list = [...cur.docs].sort((a, b) => b.stage - a.stage);
+    $("#picker-note").textContent = "Pick the file that proves them wrong. No pressure: if it doesn't, they'll just shrug it off.";
     $("#picker-list").innerHTML = list.map((d) => held(d) ? `<button class="file" data-t="${esc(d.title)}">${icoOf(d)}<span class="ft"><b>${esc(d.title)}</b><small>${KIND[d.kind] || ""} · ${d.meta}</small></span></button>` : `<button class="file locked" data-locked="1"><span class="ico">${icon("lock")}</span><span class="ft"><b>${esc(d.title)}</b><small>Held by Detective ${d.owner}. They can present it.</small></span></button>`).join("");
     $("#picker").hidden = false; document.body.classList.add("noscroll"); modalOpen($("#picker"));
     $("#picker-list").onclick = (e) => { const f = e.target.closest(".file"); if (!f) return; if (f.dataset.locked) return flash(partnerMsg()); const t = f.dataset.t; closePicker(); cb(t); };
@@ -441,7 +441,7 @@
     const items = [...docs.map((d) => ({ ref: "d:" + d.title, label: d.title, ico: ICON(d.kind), img: held(d) ? d.thumb : undefined })), ...c.suspects.map((s) => ({ ref: "s:" + s.name, label: s.name, ico: icon("user"), img: s.photo }))];
     const byRef = Object.fromEntries(items.map((i) => [i.ref, i]));
     p.innerHTML = `<h2 class="sect"><span class="tape">Evidence Board</span> <span class="meta"><span id="cnt"></span></span></h2>
-      <p class="meta">Pin files and suspects, then <b>tap one pin, then another</b> to run a string between them. Every two real connections earn a <b>free hint</b>. A string that goes slack counts as a bad guess, like a wrong exhibit.<span class="kbd-help"> Keyboard: Tab to a pin, Enter to select it, arrow keys to move it (Shift for bigger steps).</span></p>
+      <p class="meta">Pin files and suspects, then <b>tap one pin, then another</b> to run a string between them. Real connections stay and tell you what links them. The rest just go slack.<span class="kbd-help"> Keyboard: Tab to a pin, Enter to select it, arrow keys to move it (Shift for bigger steps).</span></p>
       <div class="boardwrap"><aside class="tray" id="tray"><h4>Pin to board</h4>${items.map((i) => `<button class="trayitem${B.pins[i.ref] ? " on" : ""}" data-ref="${esc(i.ref)}" aria-pressed="${B.pins[i.ref] ? "true" : "false"}">${i.img ? `<img src="${esc(i.img)}" alt="" loading="lazy">` : `<span>${i.ico}</span>`}<span class="tl">${esc(i.label)}</span></button>`).join("")}</aside>
       <div class="board" id="board"><svg id="strings" aria-hidden="true"></svg></div></div>
       <div id="found"></div>`;
@@ -518,11 +518,9 @@
         const k = keyOf(l);
         if (B.links.includes(k)) return flash("You've already strung those together.");
         B.links.push(k); st.save(); strings(); found(); sfx("twang");
-        flash(B.links.length % 2 ? "Connection found! One more earns a free hint." : "Connection found! You earned a free hint.");
+        flash("Connection found!");
       } else {
-        const miss = [a, b].sort().join("|"), seen = (B.miss ||= []).includes(miss);
-        if (!seen) { B.miss.push(miss); st.s.stats.slack = (st.s.stats.slack || 0) + 1; st.save(); }
-        strings(curve(center(a), center(b), "str snap")); sfx("slack"); flash(seen ? "Still nothing connects these." : "The string goes slack. Nothing connects these. Bad guess.");
+        strings(curve(center(a), center(b), "str snap")); sfx("slack"); flash("The string goes slack. Nothing connects these. Yet.");
         setTimeout(() => { if ($("#strings")) strings(); }, 900);
       }
     }
@@ -621,7 +619,7 @@
       <button class="acc-x" type="button" aria-label="Close">${icon("x")}</button>
       <p class="acc-kick">Objective ${i + 1} of ${c.objectives.length} · The final one</p>
       <h2 id="acc-h">Make your accusation</h2>
-      <p class="acc-q">Who killed ${esc(victim)}? Pick the suspect the evidence points to. A wrong accusation counts as a failed attempt.</p>
+      <p class="acc-q">Who killed ${esc(victim)}? Pick the suspect the evidence points to. If the case doesn't hold, you can always try again.</p>
       <div class="acc-line">${c.suspects.map((s, k) => {
         const w = s.name.split(/\s+/), plate = `${w[w.length - 1]}${w.length > 1 ? ", " + w[0][0] + "." : ""}`.toUpperCase();
         return `<button type="button" class="acc-sus${st.s.cleared[k] ? " out" : ""}" data-k="${k}" aria-pressed="false">
@@ -813,7 +811,7 @@
   async function liveEnter(code, myRole) {
     const { D, uid } = fb;
     liveOff(false);
-    live = { code, role: myRole, others: {}, seen: {}, pending: {}, sent: {}, offs: [] };
+    live = { code, role: myRole, others: {}, seen: {}, pending: {}, sent: {}, offs: [], first: true };
     liveSave();
     const me = roomRef(`/players/${uid}`);
     await D.set(me, { role: myRole, c: cur ? cur.c.id : "", at: D.serverTimestamp() });
@@ -826,7 +824,14 @@
       if (now && !before) { sfx("ding"); flash(`${pWho(now)} joined the room${now.c ? ` (on "${caseName(now.c)}")` : ""}`); }
       else if (!now && before) flash("Your partner left the room");
       else if (now && before && now.c !== before.c && now.c && (!cur || cur.c.id !== now.c)) flash(`${pWho(now)} opened "${caseName(now.c)}"`);
-      liveChip(); liveBox(); liveHome();
+      for (const [u, v] of Object.entries(live.others)) for (const kind of ["show", "ask"]) {
+        const x = v[kind], k = kind + "|" + u;
+        if (!x || !x.n || live.seen[k] === x.n) continue;
+        live.seen[k] = x.n;
+        if (!live.first) { showCard = { kind, ...x, who: pWho(v) }; sfx("ding"); renderShowCard(); }
+      }
+      live.first = false;
+      liveChip(); liveBox(); liveHome(); showBtn();
     }));
     live.offs.push(D.onValue(roomRef("/p"), (snap) => {
       if (!live) return;
@@ -851,7 +856,7 @@
         fb.D.remove(me).then(() => forget && alone && fb.D.remove(room)).catch(() => {});
       }
     }
-    live = null; clearTimeout(liveTimer);
+    live = null; clearTimeout(liveTimer); showCard = null; renderShowCard(); showBtn();
     if (forget) localStorage.removeItem("dd:live");
     liveChip(); liveBox(); liveHome();
   }
@@ -954,25 +959,72 @@
     } catch (e) { console.warn("live resume:", e); }
   }
 
+  // ---------- show your partner a file (live room) ----------
+  // Sent on your own player entry, so no new database paths:
+  //   players/UID/show = { c, d, t, n }  "look at this file" (n is fresh each time, so the same file can be shown twice)
+  //   players/UID/ask  = { c, d, t, n }  "can you show me this one?"
+  // Your partner gets a small card at the top of the screen and opens it when they're ready.
+  let showCard = null, shownBy = "";
+  function liveSend(kind, d) {
+    if (!live || !fb || !cur) return;
+    fb.D.update(roomRef(`/players/${fb.uid}`), { [kind]: { c: cur.c.id, d: d.id, t: d.title, n: Date.now() } }).catch((e) => console.warn(`live ${kind}:`, e));
+  }
+  function renderShowCard() {
+    $("#showcard")?.remove();
+    const s = showCard; if (!s || !live) return;
+    const here = cur && cur.c.id === s.c, from = here ? "" : ` <span class="sc-from">from ${esc(caseName(s.c))}</span>`;
+    const el = document.createElement("div");
+    el.id = "showcard"; el.className = "showcard"; el.setAttribute("role", "status");
+    el.innerHTML = s.kind === "show"
+      ? `<span class="sc-ico" aria-hidden="true">${icon("evidence")}</span><p><b>${esc(s.who)}</b> is showing you <b>${esc(s.t)}</b>${from}</p><button class="btn small gold" id="sc-go">${here ? "Open" : "Go there"}</button><button class="sc-x" id="sc-x" aria-label="Dismiss">✕</button>`
+      : `<span class="sc-ico" aria-hidden="true">${icon("share")}</span><p><b>${esc(s.who)}</b> asks to see <b>${esc(s.t)}</b>${from}</p><button class="btn small gold" id="sc-go">${here ? "Show it" : "Go there"}</button><button class="sc-x" id="sc-x" aria-label="Dismiss">✕</button>`;
+    document.body.append(el);
+    $("#sc-x").onclick = () => { showCard = null; renderShowCard(); };
+    $("#sc-go").onclick = () => {
+      if (!cur || cur.c.id !== s.c) { s.go = true; location.hash = `#/${s.c}`; return; }
+      showCardAct();
+    };
+  }
+  function showCardAct() {
+    const s = showCard; if (!s || !cur || cur.c.id !== s.c) return;
+    s.go = false;
+    const d = cur.docs.find((x) => x.id === s.d && x.title === s.t);
+    if (!d) return flash("Still catching up with your partner's progress. Try again in a moment.");
+    showCard = null; renderShowCard();
+    if (s.kind === "show") { hitQ = ""; viewList = [d]; openIdx = 0; shownBy = s.who; showDoc(); }
+    else { liveSend("show", d); sfx("paper"); flash(`Showing "${d.title}" to ${s.who}`); }
+  }
+  // the "Show partner" button in the reader: only for your own files, while your partner is in the room
+  function showBtn() {
+    const sb = $("#docshow"); if (!sb) return;
+    const d = !$("#reader").hidden && viewList[openIdx], p = partner();
+    const can = !!(d && p && cur && held(d) && !shownBy);
+    sb.hidden = !can; if (!can) return;
+    sb.disabled = false;
+    sb.innerHTML = `${icon("share")}<span class="l-long">Show ${esc(pWho(p).replace("Your partner", "partner"))}</span><span class="l-short">Show</span>`;
+    sb.onclick = () => { liveSend("show", d); sfx("paper"); flash(`Showing "${d.title}" to ${pWho(p)}`); sb.disabled = true; sb.innerHTML = `${icon("check")}<span class="l-long">Shown</span><span class="l-short">Shown</span>`; };
+  }
+
   // ---------- document reader ----------
   let openIdx = -1, viewList = [], hitQ = "";
   function openDoc(id, q) {
-    hitQ = (q || "").trim().toLowerCase();
+    hitQ = (q || "").trim().toLowerCase(); shownBy = "";
     viewList = cur.docs.filter(held).sort((a, b) => b.stage - a.stage);
     openIdx = viewList.findIndex((d) => d.id === id);
     showDoc();
   }
   function showDoc() {
     const d = viewList[openIdx], { st } = cur;
-    $("#reader-doc").innerHTML = `<article class="doc ${d.kind}"><div class="doc-tag"><span class="exh-no">Exhibit ${String(cur.docs.indexOf(d) + 1).padStart(2, "0")}</span><span class="doc-kind">${KIND[d.kind] || ""}</span></div><h3>${esc(d.title)}</h3><div class="meta">${d.meta}</div>${d.body}</article>`;
+    $("#reader-doc").innerHTML = (shownBy ? `<p class="shownby">${icon("share")} Shown to you by ${esc(shownBy)}</p>` : "") + `<article class="doc ${d.kind}"><div class="doc-tag"><span class="exh-no">Exhibit ${String(cur.docs.indexOf(d) + 1).padStart(2, "0")}</span><span class="doc-kind">${KIND[d.kind] || ""}</span></div><h3>${esc(d.title)}</h3><div class="meta">${d.meta}</div>${d.body}</article>`;
     const wasOpen = !$("#reader").hidden;
     sfx("paper"); $("#reader").hidden = false; document.body.classList.add("noscroll"); if (!wasOpen) modalOpen($("#reader"));
     const pref = "d:" + d.title, pinned = !!st.s.board.pins[pref], pb = $("#docpin");
     const pinLbl = (on) => on ? `${icon("check")}<span class="l-long">On the board</span><span class="l-short">Pinned</span>` : `${icon("board")}<span class="l-long">Pin to board</span><span class="l-short">Pin</span>`;
     pb.innerHTML = pinLbl(pinned); pb.disabled = pinned;
     pb.onclick = () => { st.s.board.pins[pref] = { x: 0.12 + Math.random() * 0.76, y: 0.1 + Math.random() * 0.78 }; st.save(); sfx("pin"); flash("Pinned to the board"); pb.innerHTML = pinLbl(true); pb.disabled = true; };
+    $(".rn-pager").hidden = !!shownBy; showBtn();
     $("#pos").textContent = `${openIdx + 1} of ${viewList.length}`; $("#prev").disabled = openIdx <= 0; $("#next").disabled = openIdx >= viewList.length - 1;
-    if (!st.s.read[d.id]) { st.s.read[d.id] = true; st.save(); }
+    if (held(d) && !st.s.read[d.id]) { st.s.read[d.id] = true; st.save(); }
     $(".reader-box", $("#reader")).scrollTop = 0;
     const touch = matchMedia("(hover: none)").matches;
     $("#reader-doc").querySelectorAll("img.print").forEach((img) => {
@@ -1003,7 +1055,7 @@
   }
   function closeDoc() {
     if ($("#reader").hidden) return;
-    $("#reader").hidden = true; document.body.classList.remove("noscroll"); modalClose(); hitQ = ""; $("#selbar").hidden = true;
+    $("#reader").hidden = true; document.body.classList.remove("noscroll"); modalClose(); hitQ = ""; shownBy = ""; $("#selbar").hidden = true;
     if (cur) route(true);
   }
   $("#reader").addEventListener("click", (e) => { if (e.target.closest("[data-close]")) closeDoc(); });
