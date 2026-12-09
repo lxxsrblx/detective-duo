@@ -262,3 +262,11 @@ form input{flex:1;min-width:0;background:var(--bg);border:1px solid #54443a;colo
 .pin{padding:.7rem .4rem .45rem}
 .trayitem img{flex:none;width:34px;height:34px;object-fit:cover;border-radius:5px}
 @media (max-width:620px){.folder .cover{height:96px}.facts .victim{width:130px;height:165px}.pin img{height:70px}.pin.sus img{height:84px}}
+
+/* ---------- share progress ---------- */
+.topright{display:flex;align-items:center;gap:.8rem}
+.picker-box textarea{width:100%;background:var(--bg);border:1px solid #54443a;color:var(--ink);padding:.7rem .85rem;font:.78rem/1.4 var(--mono);border-radius:10px;resize:vertical;margin:.5rem 0;word-break:break-all}
+.picker-box .row{margin:.2rem 0 .6rem}
+.sync-h{margin:1.2rem 0 .2rem;font:700 .8rem var(--mono);color:var(--gold);text-transform:uppercase;letter-spacing:.1em}
+.picker-box .btn:not(.small){margin-top:.3rem}
+@media (max-width:620px){.topright .btn.small{padding:.3rem .7rem;font-size:.72rem}.topright{gap:.5rem}}

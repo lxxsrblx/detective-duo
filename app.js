@@ -39,7 +39,7 @@
   const cases = [];
   const store = (c) => {
     const K = "dd:" + c.id;
-    const base = { keys: [], read: {}, cleared: {}, hinted: {}, hintsUsed: {}, talk: {}, board: { pins: {}, links: [] }, stats: { wrong: 0 } };
+    const base = { keys: [], answers: {}, read: {}, cleared: {}, hinted: {}, hintsUsed: {}, talk: {}, board: { pins: {}, links: [] }, stats: { wrong: 0 } };
     const s = Object.assign(base, JSON.parse(localStorage.getItem(K) || "{}"));
     return { s, save: () => localStorage.setItem(K, JSON.stringify(s)), K };
   };
@@ -107,6 +107,8 @@
     document.title = c.title + " · Detective Duo";
     const { st } = cur;
     const n = solvedCount(c), t = c.objectives.length, closed = n === t;
+    const syncCode = tab === "sync" ? sub : null;
+    if (syncCode) tab = "briefing";
     tab = TABS.includes(tab) ? tab : "briefing";
     const unread = cur.docs.filter((d) => !st.s.read[d.id]).length;
     const newQs = c.suspects.reduce((a, _, i) => a + askable(i).length, 0);
@@ -115,7 +117,7 @@
     const TAB_UI = [["briefing", "📁", "Briefing", ""], ["evidence", "🗃️", "Evidence", pip(unread)], ["suspects", "🕵️", "Suspects", pip(newQs)], ["board", "📌", "Board", ""], ["objectives", "🎯", "Goals", ""]];
     app.innerHTML = `
       <header class="casehead">
-        <div class="topline"><a class="back" href="#/">← Archive</a><span class="caseno">CASE No. ${esc(c.caseNo || "")}</span></div>
+        <div class="topline"><a class="back" href="#/">← Archive</a><span class="topright"><button class="btn small" id="share">⇄ Share progress</button><span class="caseno">CASE No. ${esc(c.caseNo || "")}</span></span></div>
         <h1>${esc(c.title)}</h1><p class="meta">${esc(c.tagline)}</p>
         <div class="progress"><ol class="steps">${c.objectives.map((_, i) => `<li class="${i < n ? "on" : ""}" title="Objective ${i + 1}"></li>`).join("")}</ol>
           <span class="meta">${closed ? "CASE CLOSED" : `${n} of ${t} objectives solved`}</span></div>
@@ -124,9 +126,11 @@
       <main class="wrap rise ${tab === "board" ? "wide" : ""}" id="pane"></main>
       <footer><button class="link" id="reset">Reset this case</button></footer>`;
     $("#reset").onclick = () => { if (confirm("Wipe ALL progress for this case on this device?")) { localStorage.removeItem(st.K); cur = null; caseView(id, "briefing"); } };
+    $("#share").onclick = () => openSync();
     const pane = $("#pane");
     ({ briefing, evidence, suspects, board, objectives }[tab] || ((p) => talkView(p, +sub)))(pane);
     if (!keepScroll) scrollTo(0, 0);
+    if (syncCode) openSync(syncCode);
   }
 
   function briefing(p) {
@@ -361,7 +365,7 @@
         const raw = await tryUnlock(c.objectives[i], new FormData(e.target).get("a"));
         btn.disabled = false;
         if (!raw) { msg.className = "msg bad"; msg.textContent = "Not quite. Go back through the files."; return; }
-        st.s.keys[i] = b64e(raw);
+        st.s.keys[i] = b64e(raw); st.s.answers[i] = norm(new FormData(e.target).get("a"));
         cur.payloads[i] = await readStage(c, i, st.s.keys[i]);
         rebuild(); st.save();
         const closed = i === c.objectives.length - 1, pl = cur.payloads[i];
@@ -378,6 +382,82 @@
     const el = document.createElement("div"); el.className = "toast"; el.textContent = t; document.body.append(el);
     setTimeout(() => el.remove(), 3200);
   }
+
+  // ---------- share progress ----------
+  const linkKey = (l) => l.a + "|" + l.b;
+  const toB64u = (t) => btoa(t).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const fromB64u = (t) => atob(t.replace(/-/g, "+").replace(/_/g, "/"));
+  function makeCode() {
+    const { c, st } = cur;
+    const o = c.objectives.map((_, i) => (st.s.keys[i] ? (st.s.answers[i] ? "a:" + st.s.answers[i] : "k:" + st.s.keys[i]) : null));
+    const x = []; Object.entries(st.s.talk).forEach(([si, T]) => Object.keys(T.cracked).forEach((id) => x.push(si + ":" + id)));
+    const l = st.s.board.links.map((k) => cur.links.findIndex((q) => linkKey(q) === k)).filter((i) => i >= 0);
+    const r = Object.keys(st.s.cleared).filter((i) => st.s.cleared[i]);
+    return "DD1." + toB64u(JSON.stringify({ v: 1, c: c.id, o, x, l, r }));
+  }
+  function parseCode(raw) {
+    let t = (raw || "").trim();
+    const m = t.match(/DD1\.[A-Za-z0-9_-]+/); if (!m) throw new Error("That doesn't look like a progress code (it should start with DD1.).");
+    let d; try { d = JSON.parse(fromB64u(m[0].slice(4))); } catch { throw new Error("That code is damaged. Try copying it again."); }
+    if (d.v !== 1) throw new Error("This code is from a different version of the game.");
+    if (d.c !== cur.c.id) throw new Error("That code is for a different case.");
+    return d;
+  }
+  async function mergeCode(raw) {
+    const d = parseCode(raw), { c, st } = cur, got = { o: 0, x: 0, l: 0 };
+    for (let i = 0; i < c.objectives.length; i++) {
+      const v = d.o[i]; if (!v) break;
+      if (st.s.keys[i]) continue;
+      let key = null;
+      try {
+        if (v.startsWith("a:")) { const r = await tryUnlock(c.objectives[i], v.slice(2)); if (r) { key = b64e(r); st.s.answers[i] = v.slice(2); } }
+        else if (v.startsWith("k:")) { await readStage(c, i, v.slice(2)); key = v.slice(2); }
+      } catch { /* bad entry */ }
+      if (!key) break;
+      st.s.keys[i] = key; cur.payloads[i] = await readStage(c, i, key); rebuild(); got.o++;
+    }
+    for (const e of d.x || []) {
+      const [si, id] = e.split(":"), it = cur.talks[si]?.find((q) => q.id === id), T = it && talkState(+si);
+      if (!it?.lie || T.cracked[id]) continue;
+      if (!T.asked[id]) { T.asked[id] = true; T.log.push({ t: "q", text: it.q }, { t: "a", text: it.a }); }
+      T.cracked[id] = true; T.log.push({ t: "c", text: it.lie.crack }); got.x++;
+    }
+    const pin = (ref) => { if (!st.s.board.pins[ref]) st.s.board.pins[ref] = { x: 0.12 + Math.random() * 0.76, y: 0.1 + Math.random() * 0.78 }; };
+    for (const i of d.l || []) {
+      const l = cur.links[i]; if (!l) continue;
+      const k = linkKey(l); if (st.s.board.links.includes(k)) continue;
+      st.s.board.links.push(k); pin(l.a); pin(l.b); got.l++;
+    }
+    for (const i of d.r || []) st.s.cleared[i] = true;
+    st.save();
+    return got;
+  }
+  function copyText(t, ok) {
+    const done = () => flash(ok);
+    if (navigator.clipboard?.writeText) navigator.clipboard.writeText(t).then(done, () => fallbackCopy(t, done)); else fallbackCopy(t, done);
+  }
+  function fallbackCopy(t, done) { const ta = $("#sync-out"); ta.value = t; ta.select(); try { document.execCommand("copy"); done(); } catch { flash("Select the code and copy it manually."); } }
+  function openSync(incoming) {
+    const code = makeCode(), url = location.origin + location.pathname + `#/${cur.c.id}/sync/${code}`;
+    $("#sync-out").value = code; $("#sync-in").value = incoming ? "DD1." + String(incoming).replace(/^DD1\./, "") : ""; $("#sync-msg").textContent = incoming ? "Your partner sent you progress. Merge it?" : ""; $("#sync-msg").className = "msg";
+    $("#sync-copy").onclick = () => copyText(code, "Code copied. Send it to your partner.");
+    $("#sync-link").onclick = () => copyText(url, "Link copied. Send it to your partner.");
+    $("#sync-merge").onclick = async () => {
+      const m = $("#sync-msg"); m.className = "msg"; m.textContent = "Merging…";
+      try {
+        const got = await mergeCode($("#sync-in").value);
+        const parts = [got.o && `${got.o} objective${got.o > 1 ? "s" : ""}`, got.x && `${got.x} cracked lie${got.x > 1 ? "s" : ""}`, got.l && `${got.l} connection${got.l > 1 ? "s" : ""}`].filter(Boolean);
+        closeSync(); flash(parts.length ? "Caught up: " + parts.join(", ") + "." : "You're already up to date.");
+        location.hash = `#/${cur.c.id}/briefing`; route();
+      } catch (e) { m.className = "msg bad"; m.textContent = e.message; }
+    };
+    $("#sync").hidden = false; document.body.classList.add("noscroll");
+  }
+  function closeSync() {
+    $("#sync").hidden = true; document.body.classList.remove("noscroll");
+    if (location.hash.includes("/sync/") && cur) history.replaceState(null, "", `#/${cur.c.id}/briefing`);
+  }
+  $("#sync").addEventListener("click", (e) => { if (e.target.closest("[data-sclose]")) closeSync(); });
 
   // ---------- document reader ----------
   let openIdx = -1, viewList = [];
@@ -403,6 +483,7 @@
   $("#prev").onclick = () => { if (openIdx > 0) { openIdx--; showDoc(); } };
   $("#next").onclick = () => { if (openIdx < viewList.length - 1) { openIdx++; showDoc(); } };
   addEventListener("keydown", (e) => {
+    if (!$("#sync").hidden) { if (e.key === "Escape") closeSync(); return; }
     if (!$("#picker").hidden) { if (e.key === "Escape") closePicker(); return; }
     if ($("#reader").hidden) return;
     if (e.key === "Escape") closeDoc();

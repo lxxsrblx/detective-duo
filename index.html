@@ -26,6 +26,20 @@
     <div id="picker-list" class="files"></div>
   </div>
 </div>
+<div id="sync" class="reader" hidden>
+  <div class="reader-bg" data-sclose></div>
+  <div class="reader-box picker-box" role="dialog" aria-modal="true" aria-label="Share progress">
+    <button class="reader-x" data-sclose aria-label="Close">✕</button>
+    <h3 class="picker-h">Share progress</h3>
+    <p class="meta">Send your partner this code or link so they can catch up. Merging only ever adds progress, so nothing gets overwritten.</p>
+    <textarea id="sync-out" rows="5" readonly></textarea>
+    <div class="row"><button class="btn small gold" id="sync-copy">Copy code</button><button class="btn small" id="sync-link">Copy link</button></div>
+    <h4 class="sync-h">Got a code from your partner?</h4>
+    <textarea id="sync-in" rows="3" placeholder="Paste a code that starts with DD1."></textarea>
+    <button class="btn" id="sync-merge">Merge their progress</button>
+    <p class="msg" id="sync-msg" aria-live="polite"></p>
+  </div>
+</div>
 <script src="cases/manifest.js?v=__V__"></script>
 <script src="app.js?v=__V__"></script>
 </body>
