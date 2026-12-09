@@ -12,9 +12,9 @@
   const sfx = (n, v) => { try { window.SFX && window.SFX.play(n, v); } catch { /* sound is optional */ } };
 
   const GROUPS = { report: "Reports", transcript: "Statements", diary: "Personal", letter: "Personal", memo: "Personal", ledger: "Records", log: "Records", form: "Records", list: "Records", map: "Records", news: "Press", photo: "Photos" };
-  const ICON = { report: "📋", transcript: "🎙️", diary: "📓", letter: "✉️", memo: "⚖️", ledger: "📒", log: "🕒", form: "🗂️", list: "📃", map: "🗺️", news: "📰", photo: "📷" };
+  const ICON = (kind) => window.icon(kind);
   const KIND = { report: "Report", transcript: "Statement", diary: "Diary", letter: "Letter", memo: "Memo", ledger: "Ledger", log: "Log", form: "Record", list: "Inventory", map: "Map", news: "Press clipping", photo: "Photograph" };
-  const icoOf = (d) => d.thumb ? `<span class="ico pic"><img src="${esc(d.thumb)}" alt="" loading="lazy"></span>` : `<span class="ico">${ICON[d.kind] || "📄"}</span>`;
+  const icoOf = (d) => d.thumb ? `<span class="ico pic"><img src="${esc(d.thumb)}" alt="" loading="lazy"></span>` : `<span class="ico">${ICON(d.kind)}</span>`;
 
   // ---------- crypto ----------
   async function deriveKey(answer, saltB64) {
@@ -115,10 +115,10 @@
     const newQs = c.suspects.reduce((a, _, i) => a + askable(i).length, 0);
     const pip = (k) => (k ? ` <b class="pip">${k}</b>` : "");
     const shownTab = tab === "talk" ? "suspects" : tab;
-    const TAB_UI = [["briefing", "📁", "Briefing", ""], ["evidence", "🗃️", "Evidence", pip(unread)], ["suspects", "🕵️", "Suspects", pip(newQs)], ["board", "📌", "Board", ""], ["objectives", "🎯", "Goals", ""]];
+    const TAB_UI = [["briefing", icon("briefing"), "Briefing", ""], ["evidence", icon("evidence"), "Evidence", pip(unread)], ["suspects", icon("suspects"), "Suspects", pip(newQs)], ["board", icon("board"), "Board", ""], ["objectives", icon("goals"), "Goals", ""]];
     app.innerHTML = `
       <header class="casehead">
-        <div class="topline"><a class="back" href="#/">← Archive</a><span class="topright"><button class="btn small" id="share">⇄ Share progress</button><span class="caseno">CASE No. ${esc(c.caseNo || "")}</span></span></div>
+        <div class="topline"><a class="back" href="#/">← Archive</a><span class="topright"><button class="btn small" id="share">${icon("share")} Share progress</button><span class="caseno">CASE No. ${esc(c.caseNo || "")}</span></span></div>
         <h1>${esc(c.title)}</h1><p class="meta">${esc(c.tagline)}</p>
         <div class="progress"><ol class="steps">${c.objectives.map((_, i) => `<li class="${i < n ? "on" : ""}" title="Objective ${i + 1}"></li>`).join("")}</ol>
           <span class="meta">${closed ? "CASE CLOSED" : `${n} of ${t} objectives solved`}</span></div>
@@ -205,7 +205,7 @@
     const bubble = (m) => {
       if (m.t === "n") return `<p class="narr">${esc(m.text)}</p>`;
       if (m.t === "q") return `<div class="msg me">${esc(m.text)}</div>`;
-      if (m.t === "p") return `<div class="msg me ev">📎 You present: <b>${esc(m.text)}</b></div>`;
+      if (m.t === "p") return `<div class="msg me ev">${icon("clip")} You present: <b>${esc(m.text)}</b></div>`;
       if (m.t === "c") return `<div class="msg them crack"><span class="tag">BREAKTHROUGH</span>${esc(m.text)}</div>`;
       return `<div class="msg them">${esc(m.text)}</div>`;
     };
@@ -216,7 +216,7 @@
       <div class="ask">
         <h4>Ask about…</h4>
         <div class="qs">${qs.length ? qs.map((it) => `<button class="qbtn" data-id="${it.id}">${esc(it.q)}</button>`).join("") : '<p class="meta">Nothing new to ask yet. Solve more objectives, or present evidence.</p>'}</div>
-        <button class="btn present" id="present">📎 Present evidence</button>
+        <button class="btn present" id="present">${icon("clip")} Present evidence</button>
       </div>`;
     const chat = $("#chat"); const bottom = () => chat.lastElementChild?.scrollIntoView({ block: "nearest" });
     bottom();
@@ -284,7 +284,7 @@
   function board(p) {
     const { c, st, docs } = cur;
     const B = st.s.board;
-    const items = [...docs.map((d) => ({ ref: "d:" + d.title, label: d.title, ico: ICON[d.kind] || "📄", img: d.thumb })), ...c.suspects.map((s) => ({ ref: "s:" + s.name, label: s.name, ico: "👤", img: s.photo }))];
+    const items = [...docs.map((d) => ({ ref: "d:" + d.title, label: d.title, ico: ICON(d.kind), img: d.thumb })), ...c.suspects.map((s) => ({ ref: "s:" + s.name, label: s.name, ico: icon("user"), img: s.photo }))];
     const byRef = Object.fromEntries(items.map((i) => [i.ref, i]));
     p.innerHTML = `<h2 class="sect">Evidence Board <span class="meta"><span id="cnt"></span></span></h2>
       <p class="meta">Pin files and suspects, drag them around, then <b>tap one pin, then another</b> to run a string between them. Keyboard: Tab to a pin, Enter to select it, arrow keys to move it (Shift for bigger steps). Real connections stay; false ones go slack.</p>
@@ -386,8 +386,8 @@
     const { c, st, payloads } = cur;
     p.innerHTML = `<h2 class="sect">Objectives</h2><div class="trail">` + c.objectives.map((o, i) => {
       const done = !!st.s.keys[i], open = i === 0 || !!st.s.keys[i - 1];
-      if (done) return `<div class="obj done"><span class="num">✔</span><h3>Objective ${i + 1}</h3><p>${esc(o.q)}</p><p class="ok">${esc(payloads[i].msg)}</p></div>`;
-      if (!open) return `<div class="obj locked"><span class="num">${i + 1}</span><h3>Objective ${i + 1}</h3><p class="meta">🔒 Solve objective ${i} to unlock.</p></div>`;
+      if (done) return `<div class="obj done"><span class="num">${icon("check")}</span><h3>Objective ${i + 1}</h3><p>${esc(o.q)}</p><p class="ok">${esc(payloads[i].msg)}</p></div>`;
+      if (!open) return `<div class="obj locked"><span class="num">${i + 1}</span><h3>Objective ${i + 1}</h3><p class="meta">${icon("lock", "inline")} Solve objective ${i} to unlock.</p></div>`;
       return `<div class="obj open" data-i="${i}"><span class="num">${i + 1}</span><h3>Objective ${i + 1}</h3><p>${esc(o.q)}</p>
         <form><input name="a" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${esc(o.placeholder)}" required><button class="btn">Submit</button></form>
         <p class="msg" aria-live="polite"></p>

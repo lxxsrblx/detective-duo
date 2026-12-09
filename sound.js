@@ -85,8 +85,8 @@
   // ---------- controls ----------
   function paint() {
     const f = document.getElementById("sfx-toggle"), a = document.getElementById("amb-toggle");
-    if (f) { f.setAttribute("aria-pressed", String(pref.fx)); f.textContent = pref.fx ? "🔊" : "🔇"; f.title = pref.fx ? "Sound effects: on" : "Sound effects: off"; }
-    if (a) { a.setAttribute("aria-pressed", String(pref.amb)); a.classList.toggle("on", pref.amb); a.title = pref.amb ? "Ambience: on" : "Ambience: off"; }
+    if (f) { f.setAttribute("aria-pressed", String(pref.fx)); f.innerHTML = window.icon(pref.fx ? "sound" : "mute"); f.title = pref.fx ? "Sound effects: on" : "Sound effects: off"; }
+    if (a) { a.innerHTML = window.icon("rain"); a.setAttribute("aria-pressed", String(pref.amb)); a.classList.toggle("on", pref.amb); a.title = pref.amb ? "Ambience: on" : "Ambience: off"; }
   }
   function setFx(v) { pref.fx = v; save(); paint(); if (v) play("click"); }
   function setAmb(v) { pref.amb = v; save(); paint(); v ? startAmb() : stopAmb(); }
