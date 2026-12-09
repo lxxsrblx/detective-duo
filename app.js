@@ -189,8 +189,9 @@
       const lies = cur.talks.flat().filter((it) => it.lie).length;
       const cracked = Object.values(st.s.talk).reduce((a, T) => a + Object.keys(T.cracked).length, 0);
       const hints = Object.values(st.s.hintsUsed).filter(Boolean).length, wrong = st.s.stats.wrong;
+      const levels = Object.values(st.s.hinted).reduce((a, v) => a + Math.min(3, +v || 0), 0);
       const rank = hints === 0 && wrong <= 3 ? "Inspector" : hints <= 3 && wrong <= 8 ? "Detective" : "Rookie Sleuth";
-      stats = `<div class="rank"><b>Rank: ${rank}</b><span>Lies cracked ${cracked}/${lies}</span><span>Connections ${st.s.board.links.length}/${cur.links.length}</span><span>Hints used ${hints}</span><span>Bad bluffs ${wrong}</span></div>`;
+      stats = `<div class="rank"><b>Rank: ${rank}</b><span>Lies cracked ${cracked}/${lies}</span><span>Connections ${st.s.board.links.length}/${cur.links.length}</span><span>Hints used ${levels} of ${c.objectives.length * 3}</span><span>Bad bluffs ${wrong}</span></div>`;
     }
     const done = !!last;
     const MODES = [["solo", "Solo", "You see every file."], ["A", "Detective A", "You hold half the files. Your partner holds the rest."], ["B", "Detective B", "You hold half the files. Your partner holds the rest."]];
