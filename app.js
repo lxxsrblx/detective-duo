@@ -198,10 +198,13 @@
     const modeCard = done ? "" : `<section class="duo"><h3>How are you playing?</h3>
       <div class="duo-opts" role="radiogroup" aria-label="How are you playing?">${MODES.map(([k, t, d]) => `<button type="button" class="duo-opt ${role() === k ? "on" : ""}" role="radio" aria-checked="${role() === k}" data-role="${k}"><b>${t}</b><span>${d}</span></button>`).join("")}</div>
       ${role() !== "solo" ? `<p class="meta">One of you picks A, the other B. Read your files aloud, listen to your partner's, and use <b>Share progress</b> to stay in sync. You can only present evidence you hold.</p>` : ""}</section>`;
-    p.innerHTML = modeCard + `<div class="dossier"><aside class="facts"><span class="state ${done ? "ok" : ""}">${done ? "CLOSED" : "UNSOLVED"}</span>${c.victimPhoto ? `<img class="victim" src="${esc(c.victimPhoto)}" alt="The victim">` : ""}
+    const gi = payloads.length, go = c.objectives[gi];
+    const nextCard = done ? "" : `<section class="next"><span class="kick">Next goal · Objective ${gi + 1} of ${c.objectives.length}</span><p>${esc(go.q)}</p>
+      <div class="next-actions"><a class="btn" href="#/${c.id}/evidence">Open the evidence box →</a><a class="btn ghost" href="#/${c.id}/objectives">Answer it</a></div></section>`;
+    p.innerHTML = `<div class="dossier"><aside class="facts"><span class="state ${done ? "ok" : ""}">${done ? "CLOSED" : "UNSOLVED"}</span>${c.victimPhoto ? `<img class="victim" src="${esc(c.victimPhoto)}" alt="The victim">` : ""}
         <h3>Case summary</h3><dl>${(c.facts || []).map((f) => `<dt>${esc(f.k)}</dt><dd>${esc(f.v)}</dd>`).join("")}</dl></aside>
-      <div><h2 class="sect">The Case</h2><div class="prose">${c.briefing}</div></div></div>` +
-      (last ? `<div class="closed-box"><h2>Case Closed</h2>${last.epilogue}${stats}</div>` : `<p><a class="btn" href="#/${c.id}/evidence">Open the evidence box →</a></p>`);
+      <div><h2 class="sect">The Case</h2><p class="glance"><span>${c.objectives.length} objectives</span><span>${c.docs0.length} files to start</span><span>${c.suspects.length} suspects</span></p><div class="prose">${c.briefing}</div></div></div>` +
+      (last ? `<div class="closed-box"><h2>Case Closed</h2>${last.epilogue}${stats}</div>` : nextCard + modeCard);
     p.querySelectorAll(".duo-opt").forEach((b) => (b.onclick = () => { st.s.role = b.dataset.role; st.save(); sfx("pin", 0.8); route(true); }));
   }
 
