@@ -336,3 +336,43 @@ html{scrollbar-color:#4a3b2e var(--bg)}
 .reader-nav{align-items:center}
 .reader-pos{font:.78rem var(--mono);color:var(--dim);letter-spacing:.08em}
 .reader-nav button:hover:not(:disabled){border-color:var(--gold);color:var(--gold)}
+
+/* ---------- UI polish pass ---------- */
+.rise{animation-duration:.2s}
+.folder .caseno{color:#5c4524}
+.folder .meta{color:#4a3a20}
+.folder .tab-label{font-size:.78rem;padding:.05rem .5rem}
+.cardfoot{display:flex;justify-content:space-between;align-items:center;gap:.6rem;margin:.7rem 0 .2rem}
+.dpill{font:700 .72rem var(--mono);letter-spacing:.12em;text-transform:uppercase;color:#3a2a10;border:1.5px solid #3a2a10;border-radius:4px;padding:.1rem .5rem}
+.solvedtxt{font:600 .8rem var(--mono);color:#3a2a10}
+.steps.sm li{background:transparent;border:1.5px solid #5c4524}
+.steps.sm li.on{background:#7a2a12;border-color:#7a2a12}
+.chip{padding:.45rem 1rem;font-size:.82rem}
+.file{min-height:3.6rem}
+.file .new{font-size:0;width:.65rem;height:.65rem;padding:0;border-radius:50%;flex:none}
+.casehead .meta{color:#a89c85}
+
+@media (max-width:620px){
+  .casehead{padding:.6rem .9rem .5rem}
+  .casehead>.meta{display:none}
+  .topline{flex-wrap:nowrap;gap:.5rem}
+  .back,.topright .btn.small{white-space:nowrap}
+  .topright .btn.small .lbl{display:none}
+  .topright .btn.small{width:2.75rem;height:2.75rem;padding:0;display:grid;place-items:center;border-radius:50%}
+  .topright .caseno{white-space:nowrap}
+  .back{display:inline-flex;align-items:center;min-height:2.75rem}
+  .casehead h1{font-size:1.3rem;margin:.1rem 0 0}
+  .progress{margin-top:.5rem;gap:.6rem}
+  .steps li{width:22px;height:6px}
+  .chips{flex-wrap:nowrap;overflow-x:auto;margin-right:-1.1rem;padding-right:1.1rem;scrollbar-width:none}
+  .chips::-webkit-scrollbar{display:none}
+  .chip{flex:none;min-height:2.4rem;padding:.4rem 1rem}
+  /* bottom tab bar */
+  .tabs{position:fixed;top:auto;bottom:0;left:0;right:0;border-bottom:0;border-top:1px solid var(--line);padding:.3rem .2rem calc(.3rem + env(safe-area-inset-bottom));background:#130f0cf5}
+  .tabs a{min-height:3rem}
+  .tabs a .pip{box-shadow:0 0 0 2px #130f0c}
+  body:has(.tabs){padding-bottom:4.2rem}
+  body:has(.tabs) .audio{bottom:4.4rem}
+  body:has(.tabs) .toast{bottom:5rem}
+  .audio button{width:2.75rem;height:2.75rem}
+}

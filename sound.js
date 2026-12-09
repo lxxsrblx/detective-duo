@@ -51,17 +51,34 @@
     if (ctx.state === "suspended") ctx.resume();
     return ctx;
   }
+  // Sound effects: ElevenLabs-generated clips in assets/audio/sfx/<name>.mp3. Until a clip has loaded (or if it fails), the synth version plays instead.
+  const fxBuf = {};
+  let fxLoading = false;
+  function loadFx(c) {
+    if (fxLoading) return; fxLoading = true;
+    Object.keys(S).forEach((n) => {
+      fetch(`assets/audio/sfx/${n}.mp3`).then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+        .then((ab) => c.decodeAudioData(ab)).then((b) => { fxBuf[n] = b; }).catch(() => { /* keep the synth fallback */ });
+    });
+  }
   function play(name, vol = 1) {
     if (!pref.fx || !S[name]) return;
     const c = ensure(); if (!c) return;
+    loadFx(c);
     const g = c.createGain(); g.gain.value = vol; g.connect(master);
+    if (fxBuf[name]) { const src = c.createBufferSource(); src.buffer = fxBuf[name]; src.connect(g); src.start(); return; }
     try { S[name](c, g, c.currentTime + 0.001); } catch { /* never break the game over a sound */ }
   }
 
   // ---------- ambience: low room tone, rain on glass, slow drone ----------
-  function startAmb() {
-    const c = ensure(); if (!c || amb) return;
-    const out = c.createGain(); out.gain.value = 0; out.connect(master);
+  // Rain ambience: an ElevenLabs-generated loop (assets/audio/rain-ambience.mp3). If it can't load, fall back to the synthesised version.
+  const RAIN_URL = "assets/audio/rain-ambience.mp3";
+  let rainBuf;
+  function loadRain(c) {
+    if (!rainBuf) rainBuf = fetch(RAIN_URL).then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then((ab) => c.decodeAudioData(ab)).catch(() => null);
+    return rainBuf;
+  }
+  function synthAmb(c, out, nodes) {
     const src = (hz, type, q, gain, lfoHz) => {
       const s = c.createBufferSource(); s.buffer = nbuf(c); s.loop = true;
       const f = c.createBiquadFilter(); f.type = type; f.frequency.value = hz; f.Q.value = q;
@@ -70,10 +87,19 @@
       if (lfoHz) { lfo = c.createOscillator(); const lg = c.createGain(); lfo.frequency.value = lfoHz; lg.gain.value = gain * 0.5; lfo.connect(lg).connect(g.gain); lfo.start(); }
       return [s, lfo];
     };
-    const nodes = [...src(380, "lowpass", 0.5, 0.16, 0.05), ...src(4200, "bandpass", 0.4, 0.035, 0.11)];
-    [55, 82.41].forEach((f, i) => { const o = c.createOscillator(), g = c.createGain(); o.type = "sine"; o.frequency.value = f; g.gain.value = 0.02; o.connect(g).connect(out); o.start(); nodes.push(o); });
+    nodes.push(...src(380, "lowpass", 0.5, 0.16, 0.05), ...src(4200, "bandpass", 0.4, 0.035, 0.11));
+    [55, 82.41].forEach((f) => { const o = c.createOscillator(), g = c.createGain(); o.type = "sine"; o.frequency.value = f; g.gain.value = 0.02; o.connect(g).connect(out); o.start(); nodes.push(o); });
+  }
+  function startAmb() {
+    const c = ensure(); if (!c || amb) return;
+    const out = c.createGain(); out.gain.value = 0; out.connect(master);
+    const me = { out, nodes: [] }; amb = me;
     out.gain.linearRampToValueAtTime(0.5, c.currentTime + 2.5);
-    amb = { out, nodes };
+    loadRain(c).then((buf) => {
+      if (amb !== me) return; // switched off while loading
+      if (!buf) return synthAmb(c, out, me.nodes);
+      const s = c.createBufferSource(); s.buffer = buf; s.loop = true; s.connect(out); s.start(); me.nodes.push(s);
+    });
   }
   function stopAmb() {
     if (!amb || !ctx) return;
@@ -106,5 +132,5 @@
     for (let i = 0; i < d.length; i++) { const x = Math.abs(d[i]); if (x > peak) peak = x; sum += d[i] * d[i]; }
     return { name, peak: +peak.toFixed(3), rms: +Math.sqrt(sum / d.length).toFixed(4) };
   }
-  window.SFX = { play, names: Object.keys(S), _test: test, setFx, setAmb, get prefs() { return { ...pref }; } };
+  window.SFX = { play, _fx: fxBuf, names: Object.keys(S), _test: test, setFx, setAmb, get prefs() { return { ...pref }; } };
 })();

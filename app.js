@@ -69,7 +69,7 @@
 
   // ---------- views ----------
   const app = $("#app");
-  const stars = (n) => "★".repeat(n) + "☆".repeat(5 - n);
+  const DIFF = ["Easy", "Easy", "Medium", "Hard", "Brutal"];
 
   function home() {
     document.title = "Detective Duo · Cold Case Files";
@@ -87,9 +87,8 @@
           <span class="tab-label">${done ? "CLOSED" : n ? "OPEN" : "NEW"}</span>
           ${c.cover ? `<img class="cover" src="${esc(c.cover)}" alt="" loading="lazy">` : ""}<p class="caseno">CASE No. ${esc(c.caseNo || "")}</p>
           <h3>${esc(c.title)}</h3><p class="meta">${esc(c.tagline)}</p>
-          <p class="diff" title="Difficulty">${stars(c.difficulty || 3)} <small>difficulty</small></p>
-          <ol class="steps sm">${c.objectives.map((_, i) => `<li class="${i < n ? "on" : ""}"></li>`).join("")}</ol>
-          <p class="meta">${n}/${t} objectives solved</p></a>`;
+          <div class="cardfoot"><span class="dpill" title="Difficulty ${c.difficulty || 3} of 5">${DIFF[(c.difficulty || 3) - 1]}</span><span class="solvedtxt">${n} / ${t} solved</span></div>
+          <ol class="steps sm" aria-hidden="true">${c.objectives.map((_, i) => `<li class="${i < n ? "on" : ""}"></li>`).join("")}</ol></a>`;
       }).join("") +
       `<div class="folder empty"><p class="caseno">CASE No. ${String(cases.length + 1).padStart(3, "0")}</p><h3>More coming…</h3><p class="meta">The next file is still being dug out of storage.</p></div></div>
       <h2 class="sect">How it works</h2>
@@ -118,7 +117,7 @@
     const TAB_UI = [["briefing", icon("briefing"), "Briefing", ""], ["evidence", icon("evidence"), "Evidence", pip(unread)], ["suspects", icon("suspects"), "Suspects", pip(newQs)], ["board", icon("board"), "Board", ""], ["objectives", icon("goals"), "Goals", ""]];
     app.innerHTML = `
       <header class="casehead${tab === "talk" ? " compact" : ""}">
-        <div class="topline"><a class="back" href="#/">← Archive</a><span class="topright"><button class="btn small" id="share">${icon("share")} Share progress</button><span class="caseno">CASE No. ${esc(c.caseNo || "")}</span></span></div>
+        <div class="topline"><a class="back" href="#/">← Archive</a><span class="topright"><button class="btn small" id="share" aria-label="Share progress">${icon("share")}<span class="lbl"> Share progress</span></button><span class="caseno">CASE No. ${esc(c.caseNo || "")}</span></span></div>
         <h1>${esc(c.title)}</h1><p class="meta">${esc(c.tagline)}</p>
         <div class="progress"><ol class="steps">${c.objectives.map((_, i) => `<li class="${i < n ? "on" : ""}" title="Objective ${i + 1}"></li>`).join("")}</ol>
           <span class="meta">${closed ? "CASE CLOSED" : `${n} of ${t} objectives solved`}</span></div>
