@@ -389,6 +389,10 @@
   }
 
   // ---------- interview ----------
+  // what a suspect does with a file that breaks nothing: -1 already conceded, -2 nothing asked yet, else which brush-off
+  const missLine = (si, k) => k === -1 ? { t: "a", text: "You've already made that point." }
+    : k === -2 ? { t: "n", text: "They glance at it, unbothered. You haven't asked them anything yet that it contradicts. Try a few questions first." }
+    : { t: "a", text: (cur.c.suspects[si].deflect || [])[k] || "That means nothing to me." };
   let busy = false, freshCrack = false, talkSi = -1;
   function talkView(p, si) {
     talkSi = +si;
@@ -440,9 +444,15 @@
       const h = await sha(title), lies = cur.talks[si].filter((it) => it.lie);
       const hit = lies.find((it) => T.asked[it.id] && !T.cracked[it.id] && it.lie.proof.includes(h));
       if (hit) { T.cracked[hit.id] = true; freshCrack = true; T.log.push({ t: "c", text: hit.lie.crack }); sfx("sting"); flash("Breakthrough! They're rattled."); }
-      else if (lies.some((it) => T.cracked[it.id] && it.lie.proof.includes(h))) T.log.push({ t: "a", text: "You've already made that point." });
-      else if (lies.some((it) => !T.asked[it.id] && it.lie.proof.includes(h))) T.log.push({ t: "n", text: "They glance at it, unbothered. You haven't asked them anything yet that it contradicts. Try a few questions first." });
-      else { sfx("wrong", 0.7); T.log.push({ t: "a", text: pick(S.deflect || ["That means nothing to me."]) }); }
+      else {
+        const k = lies.some((it) => T.cracked[it.id] && it.lie.proof.includes(h)) ? -1
+          : lies.some((it) => !T.asked[it.id] && it.lie.proof.includes(h)) ? -2
+          : Math.floor(Math.random() * (S.deflect?.length || 1));
+        if (k >= 0) sfx("wrong", 0.7);
+        T.log.push(missLine(si, k));
+        const doc = cur.docs.find((d) => d.title === title);
+        if (doc) (T.miss ||= {})[doc.id] = k;
+      }
       st.save(); busy = false; again();
     }); };
   }
@@ -803,12 +813,13 @@
   function makeCode() {
     const { c, st } = cur;
     const o = c.objectives.map((_, i) => (st.s.keys[i] ? (st.s.answers[i] ? "a:" + st.s.answers[i] : "k:" + st.s.keys[i]) : null));
-    const x = [], q = [];
-    Object.entries(st.s.talk).forEach(([si, T]) => { Object.keys(T.asked).forEach((id) => q.push(si + ":" + id)); Object.keys(T.cracked).forEach((id) => x.push(si + ":" + id)); });
+    const x = [], q = [], m = [];
+    Object.entries(st.s.talk).forEach(([si, T]) => { Object.keys(T.asked).forEach((id) => q.push(si + ":" + id)); Object.keys(T.cracked).forEach((id) => x.push(si + ":" + id)); Object.entries(T.miss || {}).forEach(([doc, k]) => m.push([+si, doc, k])); });
     const l = st.s.board.links.map((k) => cur.links.findIndex((q) => linkKey(q) === k)).filter((i) => i >= 0);
     const r = Object.keys(st.s.cleared).filter((i) => st.s.cleared[i]);
     const t = Object.fromEntries(Object.entries(st.s.typed || {}).filter(([i]) => st.s.keys[i]));
-    return "DD1." + toB64u(JSON.stringify({ v: 1, c: c.id, o, q, x, l, r, t }));
+    const json = JSON.stringify({ v: 1, c: c.id, o, q, m, x, l, r, t }).replace(/[\u0080-\uffff]/g, (ch) => "\\u" + ch.charCodeAt(0).toString(16).padStart(4, "0"));
+    return "DD1." + toB64u(json);
   }
   function parseCode(raw) {
     let t = (raw || "").trim();
@@ -842,6 +853,12 @@
     };
     const itemOf = (e) => { const [si, id] = e.split(":"); return [si, id, cur.talks[si]?.find((q) => q.id === id)]; };
     for (const e of d.q || []) { const [si, , it] = itemOf(e); if (it && hear(si, it)) got.q++; }
+    for (const [si, doc, k] of d.m || []) {
+      const file = cur.docs.find((f) => f.id === doc), T = c.suspects[si] && talkState(si);
+      if (!file || !T || T.miss?.[doc] !== undefined) continue;
+      if (!T.log.length) T.log.push({ t: "n", text: c.suspects[si].intro });
+      (T.miss ||= {})[doc] = k; T.log.push({ t: "p", text: file.title }, missLine(si, k)); got.q++;
+    }
     for (const e of d.x || []) {
       const [si, id, it] = itemOf(e), T = it && talkState(+si);
       if (!it?.lie || T.cracked[id]) continue;
@@ -997,9 +1014,14 @@
         live.seen[k] = x.n;
         // already there when we arrived: still deliver a recent file or request we haven't opened or dismissed
         if (live.first && (kind === "point" || Date.now() - x.n > RECENT || +localStorage.getItem("dd:done:" + kind) === x.n)) continue;
+        fb.D.update(roomRef(`/players/${uid}`), { got: x.n }).catch(() => {}); // tell them it arrived
         const open = !$("#reader").hidden && viewList[openIdx];
         if (kind === "point" && open && cur && cur.c.id === x.c && open.id === x.d) { pointAt(x.b, pWho(v)); sfx("pin"); continue; }
         showCard = { kind, ...x, who: pWho(v) }; sfx("ding"); renderShowCard();
+      }
+      for (const v of Object.values(live.others)) {
+        const sent = v.got && Object.values(live.out).find((m) => m.n === v.got);
+        if (sent && live.acked !== v.got) { live.acked = v.got; flash(`${pWho(v)} got "${sent.t}"`); }
       }
       live.first = false;
       liveChip(); liveBox(); liveHome(); showBtn();

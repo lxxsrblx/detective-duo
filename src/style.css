@@ -1174,9 +1174,10 @@ button.rolechip{border:0;cursor:pointer}
   .boardwrap{gap:.6rem}
 }
 @media (max-width:620px){
-  /* evidence filters: wrap instead of hiding the last ones off-screen */
-  .tools .chips{flex-wrap:wrap;overflow:visible;margin-right:0;padding-right:0}
-  .tools .chip{min-height:2.2rem;padding:.35rem .75rem}
+  /* evidence filters: an even grid, all of them on screen */
+  .tools .chips{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));overflow:visible;margin-right:0;padding-right:0}
+  .tools .chip{min-height:2.5rem;padding:.3rem .1rem;font-size:.66rem;letter-spacing:0}
+  .sect{flex-wrap:wrap;row-gap:.4rem}
 }
 
 /* show your partner a file */
