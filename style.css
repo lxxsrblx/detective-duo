@@ -239,7 +239,7 @@ form input{flex:1;min-width:0;background:var(--bg);border:1px solid #54443a;colo
   .tabs{justify-content:stretch;gap:0;padding:.3rem .2rem}
   .tabs a{flex:1;flex-direction:column;gap:.05rem;padding:.35rem .1rem;border-radius:10px;font-size:.66rem;justify-content:center}
   .ti{font-size:1.15rem}
-  .tabs a .pip{position:absolute;top:0;right:8%;margin:0}
+  .tabs a .pip{position:absolute;top:.1rem;left:calc(50% + .55rem);margin:0;min-width:1.1rem;padding:0 .3rem;font-size:.62rem;line-height:1.1rem;box-shadow:0 0 0 2px #130f0c}
   .files{grid-template-columns:minmax(0,1fr)}
   .doc{padding:1.3rem 1rem}
   .facts{padding:1.1rem 1rem .8rem}.facts dl{font-size:.78rem}.facts dt{margin-top:.4rem}
