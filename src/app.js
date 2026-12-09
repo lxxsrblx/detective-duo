@@ -211,7 +211,7 @@
     const pane = $("#pane");
     ({ briefing, evidence, suspects, board, objectives }[tab] || ((p) => talkView(p, +sub)))(pane);
     if (!keepScroll) scrollTo(0, 0);
-    liveChip(); liveDrain();
+    liveChip(); liveDrain(); shareScreen();
     if (showCard) { renderShowCard(); if (showCard.go) showCardAct(); }
     if (tab === "objectives" && sub === "accuse") { history.replaceState(null, "", `#/${id}/objectives`); if (n < t && isAccuse(n)) openAccuse(n); }
     if (liveCode) { history.replaceState(null, "", `#/${id}/briefing`); openSync(); liveJoinUI(liveCode); }
@@ -410,12 +410,34 @@
   }
 
   // ---------- interview ----------
+  // Putting things into this phone's transcript, whether your partner did them live or they came in a progress code.
+  // Each returns false if it was already there. `by` is the detective's letter, when known.
+  const openTalk = (si) => { const T = talkState(+si); if (!T.log.length) T.log.push({ t: "n", text: cur.c.suspects[si].intro }); return T; };
+  function hear(si, it, by) {
+    if (talkState(+si).asked[it.id]) return false;
+    const T = openTalk(si); T.asked[it.id] = true; T.log.push({ t: "q", text: it.q, by }, { t: "a", text: it.a });
+    return true;
+  }
+  function hearMiss(si, doc, k, by) {
+    const file = cur.docs.find((f) => f.id === doc);
+    if (!file || !cur.c.suspects[si] || talkState(+si).miss?.[doc] !== undefined) return false;
+    const T = openTalk(si); (T.miss ||= {})[doc] = k; T.log.push({ t: "p", text: file.title, by }, missLine(+si, k));
+    return true;
+  }
+  function hearCrack(si, it, by, doc) {
+    if (!it.lie || talkState(+si).cracked[it.id]) return false;
+    hear(si, it, by);
+    const T = openTalk(si), file = doc && cur.docs.find((f) => f.id === doc);
+    if (file) T.log.push({ t: "p", text: file.title, by });
+    T.cracked[it.id] = true; T.log.push({ t: "c", text: it.lie.crack });
+    return true;
+  }
   // what a suspect does with a file that breaks nothing: -1 already conceded, -2 nothing asked yet, else which brush-off
   const missLine = (si, k) => k === -1 ? { t: "a", text: "You've already made that point." }
     : k === -2 ? { t: "n", text: "They glance at it, unbothered. You haven't asked them anything yet that it contradicts. Try a few questions first." }
     : { t: "a", text: (cur.c.suspects[si].deflect || [])[k] || "That means nothing to me." };
   let busy = false, freshCrack = false, talkSi = -1;
-  function talkView(p, si) {
+  function talkView(p, si, hold = 0) {
     talkSi = +si;
     const { c, st } = cur;
     const S = c.suspects[si];
@@ -426,11 +448,12 @@
     // the interview is a typed transcript: DET. for the player, the suspect's surname for them
     const SUR = esc(S.name.split(/\s+/).pop().replace(/[^\p{L}'-]/gu, "").toUpperCase() || "SUBJECT");
     const DET = role() === "solo" ? "DET" : `DET ${role()}`;
+    const det = (m) => (m.by ? `DET ${m.by}` : DET);
     const spk = (who) => `<b class="spk">${who}:</b> `;
     const bubble = (m) => {
       if (m.t === "n") return `<p class="narr">[${esc(m.text)}]</p>`;
-      if (m.t === "q") return `<div class="msg me">${spk(DET)}${esc(m.text)}</div>`;
-      if (m.t === "p") return `<div class="msg me ev">${spk(DET)}<span class="exh">${icon("clip")} Presents exhibit: <b>${esc(m.text)}</b></span></div>`;
+      if (m.t === "q") return `<div class="msg me">${spk(det(m))}${esc(m.text)}</div>`;
+      if (m.t === "p") return `<div class="msg me ev">${spk(det(m))}<span class="exh">${icon("clip")} Presents exhibit: <b>${esc(m.text)}</b></span></div>`;
       if (m.t === "c") return `<div class="msg them crack${m.fresh ? " fresh" : ""}"><span class="tag">Breakthrough</span>${spk(SUR)}${esc(m.text)}</div>`;
       return `<div class="msg them">${spk(SUR)}${esc(m.text)}</div>`;
     };
@@ -438,7 +461,7 @@
     p.innerHTML = `<a class="back" href="#/${c.id}/suspects">← All suspects</a>
       <div class="talkhead">${S.photo ? `<img class="avatar" src="${esc(S.photo)}" alt="">` : ""}<div><h2>${esc(S.name)}</h2><p class="meta">${esc(S.role)}</p>${S.note ? `<p class="claim">${esc(S.note)}</p>` : ""}${cracked ? `<p class="tally"><span class="pips" aria-hidden="true">${"<i class=\"on\"></i>".repeat(cracked)}</span>${cracked} lie${cracked > 1 ? "s" : ""} cracked</p>` : ""}</div></div>
       <div class="tx-head" aria-hidden="true"><span>Transcript of interview</span><span>Subject: ${esc(S.name)}</span></div>
-      <div class="chat transcript${freshCrack ? " shake" : ""}" id="chat" aria-live="polite" style="--spk:${Math.max(S.name.split(/\s+/).pop().length, DET.length) + 1}ch">${T.log.map((m, k) => bubble(freshCrack && k === T.log.length - 1 ? { ...m, fresh: true } : m)).join("")}</div>
+      <div class="chat transcript${freshCrack ? " shake" : ""}" id="chat" aria-live="polite" style="--spk:${Math.max(S.name.split(/\s+/).pop().length, DET.length) + 1}ch">${T.log.slice(0, T.log.length - hold).map((m, k) => bubble(freshCrack && k === T.log.length - 1 ? { ...m, fresh: true } : m)).join("")}</div>
       <div class="ask">
         <h4>Ask about…</h4>
         <div class="qs">${qs.length ? qs.map((it) => `<button class="qbtn" data-id="${it.id}">${esc(it.q)}</button>`).join("") : '<p class="meta">Nothing new to ask yet. Solve more objectives, or present evidence.</p>'}</div>
@@ -455,16 +478,19 @@
       const b = e.target.closest(".qbtn"); if (!b || busy) return;
       const it = cur.talks[si].find((x) => x.id === b.dataset.id);
       lock(true); T.asked[it.id] = true;
-      T.log.push({ t: "q", text: it.q }); chat.insertAdjacentHTML("beforeend", bubble({ t: "q", text: it.q })); bottom();
+      const by = role() === "solo" ? undefined : role();
+      liveSay(si, { q: it.id });
+      T.log.push({ t: "q", text: it.q, by }); chat.insertAdjacentHTML("beforeend", bubble({ t: "q", text: it.q, by })); bottom();
       await type(); T.log.push({ t: "a", text: it.a }); st.save(); busy = false; again();
     };
     $("#present").onclick = () => { if (!busy) openPicker(async (title) => {
       lock(true); sfx("paper");
-      T.log.push({ t: "p", text: title }); chat.insertAdjacentHTML("beforeend", bubble({ t: "p", text: title })); bottom();
+      const by = role() === "solo" ? undefined : role(), exhibit = cur.docs.find((d) => d.title === title)?.id;
+      T.log.push({ t: "p", text: title, by }); chat.insertAdjacentHTML("beforeend", bubble({ t: "p", text: title, by })); bottom();
       await type();
       const h = await sha(title), lies = cur.talks[si].filter((it) => it.lie);
       const hit = lies.find((it) => T.asked[it.id] && !T.cracked[it.id] && it.lie.proof.includes(h));
-      if (hit) { T.cracked[hit.id] = true; freshCrack = true; T.log.push({ t: "c", text: hit.lie.crack }); sfx("sting"); flash("Breakthrough! They're rattled."); }
+      if (hit) { liveSay(si, { x: hit.id, d: exhibit }); T.cracked[hit.id] = true; freshCrack = true; T.log.push({ t: "c", text: hit.lie.crack }); sfx("sting"); flash("Breakthrough! They're rattled."); }
       else {
         const k = lies.some((it) => T.cracked[it.id] && it.lie.proof.includes(h)) ? -1
           : lies.some((it) => !T.asked[it.id] && it.lie.proof.includes(h)) ? -2
@@ -472,7 +498,7 @@
         if (k >= 0) sfx("wrong", 0.7);
         T.log.push(missLine(si, k));
         const doc = cur.docs.find((d) => d.title === title);
-        if (doc) (T.miss ||= {})[doc.id] = k;
+        if (doc) { (T.miss ||= {})[doc.id] = k; liveSay(si, { d: doc.id, k }); }
       }
       st.save(); busy = false; again();
     }); };
@@ -805,8 +831,19 @@
     const bare = n.replace(/\b(dr|det|sgt|dep|chef|mr|mrs|ms|miss|officer|sheriff)\.?\s+/gi, "").trim(), w = bare.split(/\s+/);
     return [...new Set([n, bare, w.length > 1 ? `${w[0]} ${w[w.length - 1]}` : bare, w[w.length - 1]])];
   }
+  // both signatures in? reveal them, once
+  function checkSigns() {
+    const el = $("#accuse"), p = partner(), mine = live?.mine, theirs = p?.sign;
+    if (el && !p) el._alone?.();
+    if (!el || !mine || !theirs || theirs.c !== mine.c) return;
+    live.used ||= new Set();
+    if (live.used.has(theirs.n) || live.used.has(mine.n)) return;
+    live.used.add(theirs.n); live.used.add(mine.n);
+    el._reveal(mine, theirs, p);
+  }
   function closeAccuse() {
     const el = $("#accuse"); if (!el) return;
+    if (live?.mine) { live.mine = null; fb?.D.update(roomRef(`/players/${fb.uid}`), { sign: null }).catch(() => {}); } // withdraw
     el._off?.(); el.remove(); document.body.classList.remove("noscroll"); shareScreen();
     for (const sel of ["#app", ".audio"]) { const x = $(sel); if (x) x.inert = false; }
     $(".acc-open")?.focus();
@@ -816,6 +853,8 @@
     closeAccuse();
     const victim = c.title.replace(/^who killed\s*/i, "").replace(/\?$/, "");
     const proof = c.objectives[i].proof;
+    // with your partner on this case, the warrant takes two signatures
+    const mate = partner(), together = !!(mate && mate.c === c.id);
     const el = document.createElement("div");
     el.className = "accuse"; el.id = "accuse";
     el.innerHTML = `<div class="acc-box" role="dialog" aria-modal="true" aria-labelledby="acc-h">
@@ -829,8 +868,10 @@
           <span class="mug" aria-hidden="true">${s.photo ? `<img src="${esc(s.photo)}" alt="" loading="lazy">` : ""}<span class="placard">${esc(plate)}</span></span>
           <b>${esc(s.name)}</b><small>${esc(s.role)}${st.s.cleared[k] ? " · ruled out" : ""}</small></button>`;
       }).join("")}</div>
-      ${proof ? `<label class="acc-proof">Your proof<select><option value="">Choose a file…</option>${cur.docs.map((d) => held(d) ? `<option value="${d.id}">${esc(d.title)}</option>` : `<option disabled>${esc(d.title)} (Detective ${d.owner} holds it)</option>`).join("")}</select></label>` : ""}
-      <div class="acc-bar"><p class="acc-msg" aria-live="polite">Choose a suspect.</p><button class="btn gold acc-go" type="button" disabled>Accuse</button></div></div>`;
+      ${proof ? `<label class="acc-proof">Your proof<select><option value="">Choose a file…</option>${cur.docs.map((d) => held(d) ? `<option value="${d.id}">${esc(d.title)}</option>` : `<option ${together ? `value="${d.id}"` : "disabled"}>${esc(d.title)} (Detective ${d.owner} holds it)</option>`).join("")}</select></label>` : ""}
+      <div class="warrant" aria-live="polite"></div>
+      <div class="acc-bar"><p class="acc-msg" aria-live="polite">Choose a suspect.</p><button class="btn gold acc-go" type="button" disabled>${together ? "Sign the warrant" : "Accuse"}</button></div>
+      ${together ? `<p class="acc-two">Two signatures needed. You each choose without seeing the other's, then both are revealed.</p>` : ""}</div>`;
     document.body.append(el); document.body.classList.add("noscroll"); shareScreen();
     for (const sel of ["#app", ".audio"]) { const x = $(sel); if (x) x.inert = true; }
     const msg = $(".acc-msg", el), go = $(".acc-go", el), file = $(".acc-proof select", el);
@@ -845,11 +886,12 @@
     };
     if (file) file.onchange = ready;
     el.querySelectorAll(".acc-sus").forEach((b) => (b.onclick = () => choose(+b.dataset.k)));
-    $(".acc-x", el).onclick = () => { if (!busyA) closeAccuse(); };
-    const onKey = (e) => { if (e.key === "Escape" && !busyA) closeAccuse(); };
+    const leavable = () => !busyA || el.classList.contains("waiting"); // waiting for a signature can always be called off
+    $(".acc-x", el).onclick = () => { if (leavable()) closeAccuse(); };
+    const onKey = (e) => { if (e.key === "Escape" && leavable()) closeAccuse(); };
     document.addEventListener("keydown", onKey); el._off = () => document.removeEventListener("keydown", onKey);
-    go.onclick = async () => {
-      if (pick < 0 || busyA || (file && !file.value)) return;
+    const sheet = $(".warrant", el);
+    const decide = async (pick, docId, stamp) => {
       busyA = true; go.disabled = true; el.classList.add("deciding");
       const S = c.suspects[pick], card = el.querySelector(`.acc-sus[data-k="${pick}"]`);
       msg.className = "acc-msg"; msg.textContent = "The file goes to the district attorney…"; sfx("paper");
@@ -858,21 +900,48 @@
       for (const v of nameVariants(S.name)) { raw = await tryUnlock(c.objectives[i], v); if (raw) { used = v; break; } }
       await wait;
       el.classList.remove("deciding");
-      const doc = file && cur.docs.find((d) => d.id === file.value);
+      const doc = docId && cur.docs.find((d) => d.id === docId);
       const proven = !proof || (!!doc && proof.includes(await sha(doc.title)));
       if (!raw || !proven) {
         const tries = (st.s.tries[i] = (st.s.tries[i] || 0) + 1);
-        (st.s.accused ||= []).push(Date.now()); st.save();
+        if (!(st.s.accused ||= []).includes(stamp)) st.s.accused.push(stamp); // one wrong warrant counts once for the pair
+        st.save();
         // with proof in play, don't say which half was wrong
         if (!proof) card.classList.add("wrong");
         card.setAttribute("aria-pressed", "false"); sfx("wrong");
         msg.className = "acc-msg bad"; msg.textContent = `${proof ? "That case won't hold up in court." : `The case against ${S.name} falls apart.`} ${tries >= 3 ? "Take a hint from the Goals page, or look again." : "Go back over the files, or try again."}`;
-        busyA = false; pick = -1; return;
+        busyA = false; choose.reset(); return;
       }
       card.classList.add("right"); sfx("sting"); msg.className = "acc-msg ok"; msg.textContent = `${S.name}. The evidence holds.`;
       await new Promise((r) => setTimeout(r, 1700));
       closeAccuse();
       await solveObjective(i, used, raw);
+    };
+    choose.reset = () => { pick = -1; go.disabled = true; };
+    // both picks, side by side, once both are in
+    el._reveal = (mine, theirs, p) => {
+      const line = (who, g) => `<p><b>${esc(who)}</b> ${esc(c.suspects[g.k]?.name || "?")}<small>${esc(cur.docs.find((d) => d.id === g.d)?.title || "no file")}</small></p>`;
+      const agreed = mine.k === theirs.k && mine.d === theirs.d;
+      sheet.innerHTML = `${line("You", mine)}${line(pWho(p), theirs)}<span class="w-stamp ${agreed ? "yes" : "no"}">${agreed ? "Signed" : "Not agreed"}</span>`;
+      sheet.scrollIntoView({ block: "nearest" }); sfx("stamp"); navigator.vibrate?.(120);
+      el.classList.remove("waiting"); busyA = false;
+      if (agreed) return decide(mine.k, mine.d, Math.max(mine.n, theirs.n));
+      msg.className = "acc-msg bad"; msg.textContent = "You don't agree. Talk it over, then sign again."; ready();
+    };
+    el._alone = () => {
+      if (!el.classList.contains("waiting")) return;
+      el.classList.remove("waiting"); busyA = false; live && (live.mine = null); ready();
+      msg.className = "acc-msg bad"; msg.textContent = "Your partner left the room. Sign again when they're back, or accuse on your own.";
+      go.textContent = "Accuse";
+    };
+    go.onclick = () => {
+      if (pick < 0 || busyA || (file && !file.value)) return;
+      if (!together || !live || !partner()) return decide(pick, file?.value, Date.now());
+      const mine = { c: c.id, k: pick, d: file?.value || "", n: Date.now() };
+      live.mine = mine; busyA = true; go.disabled = true; el.classList.add("waiting"); sheet.innerHTML = "";
+      msg.className = "acc-msg"; msg.textContent = `Signed. Waiting for ${pWho(partner())} to sign…`; sfx("paper");
+      fb.D.update(roomRef(`/players/${fb.uid}`), { sign: mine }).catch(() => {});
+      checkSigns();
     };
     requestAnimationFrame(() => (el.querySelector(".acc-sus:not(.out)") || el.querySelector(".acc-sus")).focus());
   }
@@ -921,27 +990,12 @@
       st.s.keys[i] = key; if (d.t?.[i]) st.s.typed[i] = String(d.t[i]).slice(0, 40);
       cur.payloads[i] = await readStage(c, i, key); rebuild(); got.o++;
     }
-    // put a question and its answer into this phone's transcript; false if it was already there
-    const hear = (si, it) => {
-      const T = talkState(+si);
-      if (T.asked[it.id]) return false;
-      if (!T.log.length) T.log.push({ t: "n", text: c.suspects[si].intro });
-      T.asked[it.id] = true; T.log.push({ t: "q", text: it.q }, { t: "a", text: it.a });
-      return true;
-    };
     const itemOf = (e) => { const [si, id] = e.split(":"); return [si, id, cur.talks[si]?.find((q) => q.id === id)]; };
     for (const e of d.q || []) { const [si, , it] = itemOf(e); if (it && hear(si, it)) got.q++; }
-    for (const [si, doc, k] of d.m || []) {
-      const file = cur.docs.find((f) => f.id === doc), T = c.suspects[si] && talkState(si);
-      if (!file || !T || T.miss?.[doc] !== undefined) continue;
-      if (!T.log.length) T.log.push({ t: "n", text: c.suspects[si].intro });
-      (T.miss ||= {})[doc] = k; T.log.push({ t: "p", text: file.title }, missLine(si, k)); got.q++;
-    }
+    for (const [si, doc, k] of d.m || []) if (hearMiss(si, doc, k)) got.q++;
     for (const e of d.x || []) {
-      const [si, id, it] = itemOf(e), T = it && talkState(+si);
-      if (!it?.lie || T.cracked[id]) continue;
-      hear(si, it);
-      T.cracked[id] = true; T.log.push({ t: "c", text: it.lie.crack }); got.x++;
+      const [si, , it] = itemOf(e);
+      if (it && hearCrack(si, it)) got.x++;
     }
     const pin = (ref) => { if (!st.s.board.pins[ref]) st.s.board.pins[ref] = {}; };
     for (const i of d.l || []) {
@@ -1000,6 +1054,7 @@
   const FBV = "12.6.0", ROOM_ABC = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   let fb = null, fbLoading = null, live = null, liveTimer = 0, liveQueue = Promise.resolve(), liveResumed = false;
   function fbInit() {
+    if (window.TEST_DB) fb = window.TEST_DB; // tools/test.mjs stands in a database held in memory
     if (fb) return Promise.resolve(fb);
     if (!FB.databaseURL) return Promise.reject(new Error("Live play isn't switched on yet."));
     return (fbLoading ||= (async () => {
@@ -1099,6 +1154,16 @@
         if (kind === "point" && open && cur && cur.c.id === x.c && open.id === x.d) { pointAt(x.b, pWho(v)); sfx("pin"); continue; }
         showCard = { kind, ...x, who: pWho(v) }; sfx("ding"); renderShowCard();
       }
+      for (const [u, v] of Object.entries(live.others)) {
+        const m = v.say;
+        if (m?.n && live.seen["say|" + u] !== m.n) { live.seen["say|" + u] = m.n; if (!live.first) hearSay(m, v); }
+        const g = v.sign;
+        if (g?.n && live.seen["sign|" + u] !== g.n) {
+          live.seen["sign|" + u] = g.n;
+          if (!$("#accuse") && cur && cur.c.id === g.c && !live.used?.has(g.n)) { sfx("ding"); flash(`${pWho(v)} has signed the warrant. Make your accusation to sign yours.`); }
+        }
+      }
+      checkSigns();
       for (const v of Object.values(live.others)) {
         const sent = v.got && Object.values(live.out).find((m) => m.n === v.got);
         if (sent && live.acked !== v.got) { live.acked = v.got; flash(`${pWho(v)} got "${sent.t}"`); }
@@ -1207,7 +1272,7 @@
   function doing(p) {
     if (!p?.s || !cur || p.c !== cur.c.id) return "";
     const talk = p.s.startsWith("talk:") && cur.c.suspects[+p.s.slice(5)];
-    return talk ? `interviewing ${talk.name}` : DOING[p.s] || "";
+    return talk ? (p.s === screen() ? "in the room with you" : `interviewing ${talk.name}`) : DOING[p.s] || "";
   }
   function liveChip() {
     const prog = $(".casehead .progress");
@@ -1270,6 +1335,33 @@
       if (!(await D.get(D.ref(db, `rooms/${saved.code}`))).exists()) { localStorage.removeItem("dd:live"); return; }
       if (!live) { await liveEnter(saved.code, saved.role === "B" ? "B" : "A"); if (cur) route(true); }
     } catch (e) { console.warn("live resume:", e); }
+  }
+
+  // ---------- the interrogation room (live) ----------
+  // players/UID/say = { c, si, q | x+d | d+k, n }  what was just asked or slid across the table
+  const liveSay = (si, what) => { if (live && fb && cur) fb.D.update(roomRef(`/players/${fb.uid}`), { say: { c: cur.c.id, si: +si, ...what, n: Date.now() } }).catch(() => {}); };
+  async function hearSay(m, p) {
+    if (!cur || cur.c.id !== m.c || !cur.c.suspects[m.si]) return; // the progress code brings it later
+    const si = m.si, by = p.role === "A" || p.role === "B" ? p.role : undefined, T = talkState(si), before = T.log.length;
+    const it = cur.talks[si].find((x) => x.id === (m.q || m.x));
+    const added = m.q ? it && hear(si, it, by) : m.x ? it && hearCrack(si, it, by, m.d) : hearMiss(si, m.d, m.k, by);
+    if (!added) return;
+    cur.st.save();
+    const watching = () => location.hash.endsWith(`/talk/${si}`) && cur && cur.c.id === m.c;
+    if (!watching() || busy) return;
+    // play it out as it happened: the question or exhibit, a pause while they answer, then the answer
+    const hold = Math.max(0, T.log.length - Math.max(before, 1) - 1);
+    talkView($("#pane"), si, hold);
+    if (hold) {
+      const chat = $("#chat"), who = cur.c.suspects[si].name.split(/\s+/).pop().toUpperCase();
+      chat.insertAdjacentHTML("beforeend", `<div class="msg them typing"><b class="spk">${esc(who)}:</b> <span class="cursor"></span></div>`);
+      chat.lastElementChild.scrollIntoView({ block: "nearest" });
+      await sleep(900);
+      if (!watching()) return;
+      if (m.x) freshCrack = true;
+      talkView($("#pane"), si);
+    }
+    if (m.x) { sfx("sting"); navigator.vibrate?.(220); flash("Breakthrough! They're rattled."); } else sfx("pop");
   }
 
   // ---------- show your partner a file (live room) ----------

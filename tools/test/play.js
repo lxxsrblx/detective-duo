@@ -1,4 +1,26 @@
 // Runs inside the game (added to the page by tools/test.mjs) and writes its report into the document.
+// stands in for the live database: a tree in memory, with listeners
+(() => {
+  const root = { ".info": { connected: true } }, watchers = [];
+  const at = (p) => p.split("/").filter(Boolean).reduce((n, k) => n?.[k], root);
+  const put = (p, v) => {
+    const keys = p.split("/").filter(Boolean), last = keys.pop();
+    let n = root; for (const k of keys) n = n[k] ||= {};
+    if (v === null || v === undefined) delete n[last]; else n[last] = JSON.parse(JSON.stringify(v));
+    queueMicrotask(() => watchers.forEach((w) => w.fire()));
+  };
+  const snap = (p) => { const v = at(p); return { exists: () => v !== undefined, val: () => (v === undefined ? null : JSON.parse(JSON.stringify(v))) }; };
+  const D = {
+    ref: (db, p) => ({ p }), get: async (r) => snap(r.p), set: async (r, v) => put(r.p, v), remove: async (r) => put(r.p, null),
+    update: async (r, o) => { for (const [k, v] of Object.entries(o)) put(`${r.p}/${k}`, v); },
+    onValue: (r, cb) => { let last; const w = { fire: () => { const s = snap(r.p), j = JSON.stringify(s.val()); if (j !== last) { last = j; cb(s); } } }; watchers.push(w); queueMicrotask(w.fire); return () => watchers.splice(watchers.indexOf(w), 1); },
+    onDisconnect: () => ({ remove: () => {}, cancel: () => {} }), serverTimestamp: () => Date.now(),
+  };
+  window.TEST_DB = { db: {}, uid: "me", D };
+  window.TEST_PARTNER = (code, fields) => { for (const [k, v] of Object.entries(fields)) put(`rooms/${code}/players/them/${k}`, v); };
+  window.TEST_READ = (p) => snap(p).val();
+})();
+
 (async () => {
   const out = [], ok = (n, v) => out.push((v ? "ok   " : "FAIL ") + n);
   const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
@@ -77,7 +99,42 @@
     pick(1); choose("Confession"); const wrongName = await accuse();
     ok("the wrong suspect gets the same answer", wrongName === wrongFile && !$(".acc-sus.wrong"));
     pick(0); choose("Confession");
-    ok("the right pair is accepted", /evidence holds/.test(await accuse()));
+    if (innerWidth > 620) ok("the right pair is accepted", /evidence holds/.test(await accuse()));
+    else {
+      // ---- live: a partner in the room (phone width takes this road, desktop the solo one) ----
+      $(".acc-x").click(); await wait(); await go("briefing");
+      $("#share").click(); await wait(); $("#live-start").click(); await wait(900);
+      const room = JSON.parse(localStorage.getItem("dd:live")).code;
+      $("[data-sclose]").click();
+      TEST_PARTNER(room, { role: "B", c: "test-case", s: "board" }); await wait();
+      ok("the partner's screen is shown", /Detective B is at the board/.test($("#whereis")?.textContent || ""));
+      await go("talk/1"); TEST_PARTNER(room, { s: "talk:1" }); await wait();
+      ok("two in one interview says so", /in the room with you/.test($("#whereis")?.textContent || ""));
+      const n = $$("#chat > *").length;
+      TEST_PARTNER(room, { say: { c: "test-case", si: 1, q: "saw", n: 1 } }); await wait(200);
+      ok("their question appears while the suspect is still answering", /DET B/.test($("#chat").textContent) && $("#chat .typing") && !/Soup/.test($("#chat").textContent));
+      await wait(1400);
+      ok("then the answer", /Soup/.test($("#chat").textContent) && !$("#chat .typing") && $$("#chat > *").length > n);
+      $(".qbtn")?.click(); await wait(200);
+      TEST_PARTNER(room, { s: "objectives" });
+      await go("objectives"); $(".acc-open").click(); await wait();
+      const sel2 = $(".acc-proof select");
+      const sign = (k, name) => { $(`.acc-sus[data-k="${k}"]`).click(); sel2.value = [...sel2.options].find((o) => o.textContent.startsWith(name)).value; sel2.dispatchEvent(new Event("change")); $(".acc-go").click(); };
+      ok("with a partner, the warrant needs signing", $(".acc-go").textContent === "Sign the warrant");
+      const proofId = [...sel2.options].find((o) => o.textContent.startsWith("Confession")).value;
+      sign(0, "Confession"); await wait();
+      ok("my signature waits for theirs", /Waiting for Detective B/.test($(".acc-msg").textContent) && !$(".warrant").textContent);
+      TEST_PARTNER(room, { sign: { c: "test-case", k: 1, d: proofId, n: 10 } }); await wait();
+      ok("different names are revealed as not agreed", /Not agreed/.test($(".warrant").textContent) && /Connie Cook/.test($(".warrant").textContent) && !$(".closed-box"));
+      $(".acc-x").click(); await wait();
+      ok("waiting can be called off", !$("#accuse") && !TEST_READ(`rooms/${room}/players/me/sign`));
+      $(".acc-open").click(); await wait();
+      const sel3 = $(".acc-proof select"); $('.acc-sus[data-k="0"]').click(); sel3.value = proofId; sel3.dispatchEvent(new Event("change"));
+      $(".acc-go").click(); await wait();
+      ok("their old signature isn't reused", /Waiting for/.test($(".acc-msg").textContent));
+      TEST_PARTNER(room, { sign: { c: "test-case", k: 0, d: proofId, n: 11 } });
+      ok("two matching signatures close the case", await until(() => /evidence holds/.test($(".acc-msg")?.textContent || "")));
+    }
     ok("and the case closes", await until(() => $(".closed-box") && !$("#accuse")));
     await wait(600);
     const result = $(".result-text")?.textContent || "";

@@ -1380,3 +1380,14 @@ body:has(#reader:not([hidden])) .toast{bottom:5.2rem}
   .tray{grid-auto-columns:max(46%,10.5rem)}
   .tabs a{font-size:min(.66rem,11.5px)}
 }
+
+/* the warrant: two signatures, revealed together */
+.acc-two{margin:.6rem 0 0;font:.76rem var(--mono);color:#cdbf9f}
+.warrant:empty{display:none}
+.warrant{position:relative;margin:1rem auto 0;max-width:26rem;padding:.9rem 1rem 3.2rem;background:#efe6d2;color:var(--ink2);border-radius:3px;text-align:left;box-shadow:0 10px 24px #000b}
+.warrant p{margin:0 0 .6rem;font:400 1rem var(--type)}
+.warrant p b{display:block;font:700 .66rem var(--mono);letter-spacing:.14em;text-transform:uppercase;color:#7a6c55}
+.warrant p small{display:block;font:.76rem var(--mono);color:#6f624c}
+.w-stamp{position:absolute;right:.8rem;bottom:.7rem;padding:.2rem .7rem;border:3px double currentColor;font:400 1.15rem var(--type);letter-spacing:.14em;text-transform:uppercase;transform:rotate(-9deg);animation:memostamp .45s cubic-bezier(.2,1.4,.4,1) both}
+.w-stamp.yes{color:var(--redink)}.w-stamp.no{color:#6f624c}
+@media (prefers-reduced-motion:reduce){.w-stamp{animation:none}}

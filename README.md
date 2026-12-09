@@ -28,7 +28,7 @@ so later documents genuinely can't be read until the right answer is entered. Ke
 Preview locally: `python3 -m http.server` then open http://localhost:8000
 
 `node tools/test.mjs` plays a made-up case (`tools/test/case.mjs`) in headless Chrome at desktop and phone width.
-The deploy runs it and stops if anything fails. It doesn't cover live play or finger dragging.
+The deploy runs it and stops if anything fails. Live play is checked against a stand-in database, so real connections and finger dragging still need two phones.
 
 ## Installable, works offline
 
