@@ -36,8 +36,9 @@ for (const id of ids || []) {
 
 // live play only accepts progress for cases the database rules name
 const rules = JSON.parse(await readFile(path.join(root, "database.rules.json"), "utf8"));
-const named = rules.rules.rooms.$code.p.$case[".validate"];
-for (const id of ids || []) if (!new RegExp(`[(|]${id}[|)]`).test(named)) err(`database.rules.json: add "${id}" to the case list, then paste the rules into the console`);
+// the rules take any id shaped like a case ("words-and-a-year"), so a new case needs no rules change, as long as it keeps that shape
+const named = rules.rules.rooms.$code.p.$case[".validate"], shape = new RegExp(named.match(/matches\(\/(.*)\/\)/)[1]);
+for (const id of ids || []) if (!shape.test(id)) err(`${id}: case ids must look like "words-1989" for live play to accept them`);
 
 if (errors.length) { console.error(errors.join("\n")); process.exit(1); }
 console.log(`ok: ${ids.length} case(s) checked`);
