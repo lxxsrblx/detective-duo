@@ -1406,7 +1406,7 @@
     appId: "1:25086322035:web:39304e4427489843b39106",
   };
   // reCAPTCHA Enterprise site key for App Check (public, like the config above). Empty = not set up yet.
-  const APPCHECK_KEY = "";
+  const APPCHECK_KEY = "6Le6okMuAAAAAIbAQSVM7y2yG3QapxabA5lmbJEg";
   const FBV = "12.6.0", ROOM_ABC = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   let fb = null, fbLoading = null, live = null, liveTimer = 0, liveQueue = Promise.resolve(), liveResumed = false;
   function fbInit() {
