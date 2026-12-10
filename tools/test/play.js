@@ -44,6 +44,15 @@
     $("#files .file.photo").click(); await wait(); $("#reader-doc .zoomin").click(); await wait();
     ok("a photo zooms", !$("#zoom").hidden);
     history.back(); await wait(600); ok("Back closes the zoom first", $("#zoom").hidden && !$("#reader").hidden);
+    ok("pointing at a photo needs a partner", $("#zoom-point").hidden);
+    $("#doccmp").click(); await wait();
+    ok("compare offers every other file", !$("#picker").hidden && !$('#picker-list [data-t="Photo: The Hall"]'));
+    $('#picker-list [data-t="First Report"]').click(); await wait();
+    ok("and puts it beside the open one", /First Report/.test($(".cmp")?.textContent || "") && /Photo: The Hall/.test($("#reader-doc > article h3").textContent) && $("#reader").classList.contains("split"));
+    $(".cmp-swap").click(); await wait();
+    ok("swap reads the other one in full", /First Report/.test($("#reader-doc > article h3").textContent) && /Photo: The Hall/.test($(".cmp").textContent));
+    $(".cmp-x").click(); await wait();
+    ok("and it closes", !$(".cmp") && !$("#reader").classList.contains("split"));
     history.back(); await wait(600); ok("then the file", $("#reader").hidden && location.hash === here);
 
     await go("board");
@@ -150,6 +159,21 @@
       ok("then the answer", /Soup/.test($("#chat").textContent) && !$("#chat .typing") && $$("#chat > *").length > n);
       ok("and I get the tell, because they asked", /Only you noticed/.test($("#chat .tell")?.textContent || "") && /drops the ladle/.test($("#chat .tell").textContent) && $(".watch"));
       $(".qbtn")?.click(); await wait(200);
+      // ---- a spot in a photo, and a file put beside mine
+      await go("evidence");
+      TEST_PARTNER(room, { point: { c: "test-case", d: "0-2", t: "Photo: The Hall", b: -(1 + 0 * 1e6 + 500 * 1000 + 250), n: Date.now() } }); await wait(900);
+      ok("a partner can point at a spot in a photo", /a spot in a photo/.test($("#showcard")?.textContent || ""));
+      $("#sc-go").click(); await wait(900);
+      ok("it opens zoomed, with the spot marked", $("#reader-doc .spot") && !$("#zoom").hidden && !$("#zoom-mark").hidden && /Det\. B/.test($("#zoom-mark").dataset.by));
+      ok("and I can point back", !$("#zoom-point").hidden);
+      $("#zoom-x").click(); await wait(); $(".reader-x").click(); await wait(600);
+      $("#files .file:not(.locked)").click(); await wait();
+      const mineOpen = $("#reader-doc > article h3").textContent, other = ["First Report", "Second Report"].find((t) => t !== mineOpen);
+      TEST_PARTNER(room, { show: { c: "test-case", d: other === "First Report" ? "0-0" : "0-1", t: other, n: Date.now() } }); await wait(900);
+      ok("a file shown while mine is open can go beside it", /beside mine/.test($("#sc-go")?.textContent || ""));
+      $("#sc-go").click(); await wait();
+      ok("and does", $(".cmp") && new RegExp(other).test($(".cmp").textContent) && $("#reader-doc > article h3").textContent === mineOpen);
+      $(".reader-x").click(); await wait(600);
       // ---- the shared wall
       await go("board"); await wait(600);
       const mine = () => JSON.parse(atob(TEST_READ(`rooms/${room}/p/test-case/me/code`).slice(4).replace(/-/g, "+").replace(/_/g, "/")));

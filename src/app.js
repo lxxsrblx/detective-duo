@@ -653,9 +653,9 @@
   });
 
   // ---------- evidence picker (for interviews) ----------
-  function openPicker(cb) {
-    const list = [...cur.docs].sort((a, b) => b.stage - a.stage);
-    $("#picker-note").textContent = "Pick the file that proves them wrong. No pressure: if it doesn't, they'll just shrug it off.";
+  function openPicker(cb, note, skip) {
+    const list = [...cur.docs].filter((d) => d.id !== skip).sort((a, b) => b.stage - a.stage);
+    $("#picker-note").textContent = note || "Pick the file that proves them wrong. No pressure: if it doesn't, they'll just shrug it off.";
     $("#picker-list").innerHTML = list.map((d) => held(d) ? `<button class="file" data-t="${esc(d.title)}">${icoOf(d)}<span class="ft"><b>${esc(d.title)}</b><small>${KIND[d.kind] || ""} · ${d.meta}</small></span></button>` : `<button class="file locked" data-locked="1"><span class="ico">${icon("lock")}</span><span class="ft"><b>${esc(d.title)}</b><small>Held by Detective ${d.owner}. They can present it.</small></span></button>`).join("");
     $("#picker").hidden = false; document.body.classList.add("noscroll"); modalOpen($("#picker"));
     $("#picker-list").onclick = (e) => { const f = e.target.closest(".file"); if (!f) return; if (f.dataset.locked) return flash(partnerMsg()); const t = f.dataset.t; closePicker(); cb(t); };
@@ -1812,9 +1812,9 @@
     const el = document.createElement("div");
     el.id = "showcard"; el.className = "showcard"; el.setAttribute("role", "status");
     el.innerHTML = s.kind === "show"
-      ? `<span class="sc-ico" aria-hidden="true">${icon("evidence")}</span><p><b>${esc(s.who)}</b> is showing you <b>${esc(s.t)}</b>${from}</p><button class="btn small gold" id="sc-go">${here ? "Open" : "Go there"}</button><button class="sc-x" id="sc-x" aria-label="Dismiss">✕</button>`
+      ? `<span class="sc-ico" aria-hidden="true">${icon("evidence")}</span><p><b>${esc(s.who)}</b> is showing you <b>${esc(s.t)}</b>${from}</p><button class="btn small gold" id="sc-go">${!here ? "Go there" : !$("#reader").hidden && !shownBy ? "Put it beside mine" : "Open"}</button><button class="sc-x" id="sc-x" aria-label="Dismiss">✕</button>`
       : s.kind === "point"
-      ? `<span class="sc-ico" aria-hidden="true">${icon("clip")}</span><p><b>${esc(s.who)}</b> is pointing at a line in <b>${esc(s.t)}</b>${from}</p><button class="btn small gold" id="sc-go">${here ? "Look" : "Go there"}</button><button class="sc-x" id="sc-x" aria-label="Dismiss">✕</button>`
+      ? `<span class="sc-ico" aria-hidden="true">${icon("clip")}</span><p><b>${esc(s.who)}</b> is pointing at ${s.b < 0 ? "a spot in a photo" : "a line"} in <b>${esc(s.t)}</b>${from}</p><button class="btn small gold" id="sc-go">${here ? "Look" : "Go there"}</button><button class="sc-x" id="sc-x" aria-label="Dismiss">✕</button>`
       : `<span class="sc-ico" aria-hidden="true">${icon("share")}</span><p><b>${esc(s.who)}</b> asks to see <b>${esc(s.t)}</b>${from}</p><button class="btn small gold" id="sc-go">${here ? "Show it" : "Go there"}</button><button class="sc-x" id="sc-x" aria-label="Dismiss">✕</button>`;
     document.body.append(el);
     $("#sc-x").onclick = doneCard;
@@ -1832,7 +1832,11 @@
     if (s.kind === "point") {
       if (held(d)) openDoc(d.id); else { hitQ = ""; viewList = [d]; openIdx = 0; shownBy = s.who; showDoc(); }
       pointAt(s.b, s.who);
-    } else if (s.kind === "show") { hitQ = ""; viewList = [d]; openIdx = 0; shownBy = s.who; showDoc(); }
+    } else if (s.kind === "show") {
+      const open = !$("#reader").hidden && viewList[openIdx];
+      if (open && open.id !== d.id && !shownBy) { cmp = { id: d.id, by: held(d) ? "" : s.who }; showDoc(); }
+      else { hitQ = ""; viewList = [d]; openIdx = 0; shownBy = s.who; showDoc(); }
+    }
     else { liveSend("show", d, `Sent "${d.title}" to ${s.who}`); }
   }
   // the "Show partner" button in the reader: only for your own files, while your partner is in the room
@@ -1858,7 +1862,22 @@
   const POINT_SEL = "p, li, tr, dd, dt, blockquote, figcaption, h4, pre";
   let pointEl = null, pointTop = 0;
   const pointBlocks = () => [...($("#reader-doc article")?.querySelectorAll(POINT_SEL) || [])];
+  const spotCode = (i, x, y) => -(1 + i * 1e6 + Math.round(x * 999) * 1000 + Math.round(y * 999));
+  const photoSpot = (b) => { const v = -b - 1; return { i: Math.floor(v / 1e6), x: Math.floor((v % 1e6) / 1000) / 999, y: (v % 1000) / 999 }; };
+  function spotAt(b, who, zoom = true) {
+    const { i, x, y } = photoSpot(+b), btn = $("#reader-doc article")?.querySelectorAll(".zoomin")[i];
+    if (!btn || !(x >= 0 && x <= 1 && y >= 0 && y <= 1)) return;
+    document.querySelectorAll("#reader-doc .spot").forEach((s) => s.remove());
+    document.querySelectorAll("#reader-doc .zoomin[data-spot]").forEach((s) => delete s.dataset.spot);
+    btn.dataset.spot = [x, y, who ? who.replace("Detective ", "Det. ") : "You"].join("|");
+    const s = document.createElement("span");
+    s.className = "spot" + (who ? "" : " mine"); s.style.left = x * 100 + "%"; s.style.top = y * 100 + "%"; s.setAttribute("aria-hidden", "true");
+    btn.append(s);
+    if (who) btn.scrollIntoView({ block: "center" });
+    if (zoom && who) openZoom($("img", btn), btn, true);
+  }
   function pointAt(b, who) {
+    if (+b < 0) return spotAt(b, who);
     const el = pointBlocks()[+b]; if (!el) return;
     document.querySelectorAll("#reader-doc .pointed").forEach((x) => { x.classList.remove("pointed", "mine"); delete x.dataset.by; });
     el.classList.add("pointed"); if (!who) el.classList.add("mine");
@@ -1905,6 +1924,15 @@
 
   // ---------- document reader ----------
   let openIdx = -1, viewList = [], hitQ = "";
+  // compare: a second file beside the open one { id, by } (by: who showed it to you, if it's theirs)
+  let cmp = null;
+  const docArticle = (d) => `<article class="doc ${d.kind}"><div class="doc-tag"><span class="exh-no">Exhibit ${String(cur.docs.indexOf(d) + 1).padStart(2, "0")}</span><span class="doc-kind">${KIND[d.kind] || ""}</span></div><h3>${esc(d.title)}</h3><div class="meta">${d.meta}</div>${d.body}</article>`;
+  function cmpHtml(main) {
+    const d = cmp && cur.docs.find((x) => x.id === cmp.id);
+    if (!d || d.id === main.id) { cmp = null; return ""; }
+    if (held(d) && !cur.st.s.read[d.id]) { cur.st.s.read[d.id] = true; cur.st.save(); }
+    return `<section class="cmp" aria-label="Side by side: ${esc(d.title)}"><div class="cmp-head"><span>${cmp.by ? `${esc(cmp.by)}’s file` : "Side by side"}</span><button type="button" class="cmp-swap" aria-label="Read this one in full">Swap</button><button type="button" class="cmp-x" aria-label="Close the second file">${icon("x")}</button></div><div class="cmp-body">${docArticle(d)}</div></section>`;
+  }
   function openDoc(id, q) {
     hitQ = (q || "").trim().toLowerCase(); shownBy = "";
     viewList = cur.docs.filter(held).sort((a, b) => b.stage - a.stage);
@@ -1914,7 +1942,20 @@
   function showDoc() {
     stickIt();
     const d = viewList[openIdx], { st } = cur;
-    $("#reader-doc").innerHTML = (shownBy ? `<p class="shownby">${icon("share")} Shown to you by ${esc(shownBy)}</p>` : "") + `<article class="doc ${d.kind}"><div class="doc-tag"><span class="exh-no">Exhibit ${String(cur.docs.indexOf(d) + 1).padStart(2, "0")}</span><span class="doc-kind">${KIND[d.kind] || ""}</span></div><h3>${esc(d.title)}</h3><div class="meta">${d.meta}</div>${d.body}</article><div class="stickies" id="stickies"></div>`;
+    $("#reader-doc").innerHTML = (shownBy ? `<p class="shownby">${icon("share")} Shown to you by ${esc(shownBy)}</p>` : "") + docArticle(d) + `<div class="stickies" id="stickies"></div>` + cmpHtml(d);
+    $("#reader").classList.toggle("split", !!cmp);
+    const cb = $("#doccmp");
+    cb.innerHTML = cmp ? `${icon("x")}<span class="l-long">Close compare</span><span class="l-short">Uncompare</span>` : `${icon("doc")}<span class="l-long">Compare</span><span class="l-short">Compare</span>`;
+    cb.setAttribute("aria-pressed", String(!!cmp));
+    if (cmp) {
+      $(".cmp-x").onclick = () => { cmp = null; showDoc(); };
+      $(".cmp-swap").onclick = () => {
+        const other = cur.docs.find((x) => x.id === cmp.id), at = viewList.findIndex((x) => x.id === other.id);
+        if (at < 0 || cmp.by) { flash("That one is your partner's. Ask them to show it to you on its own."); return; }
+        cmp = { id: d.id }; openIdx = at; showDoc();
+      };
+      const nav = $("#reader .reader-nav"); $(".cmp").style.setProperty("--navh", nav.offsetHeight + "px");
+    }
     drawStickies(d);
     const wasOpen = !$("#reader").hidden;
     $("#reader").hidden = false; document.body.classList.add("noscroll"); if (!wasOpen) { modalOpen($("#reader")); pushLayer("reader"); shareScreen(); }
@@ -1957,13 +1998,18 @@
   function hideDoc() {
     if ($("#reader").hidden) return;
     stickIt();
-    $("#reader").hidden = true; document.body.classList.remove("noscroll"); modalClose(); hitQ = ""; shownBy = ""; $("#selbar").hidden = true; hidePointChip();
+    $("#reader").hidden = true; document.body.classList.remove("noscroll"); modalClose(); hitQ = ""; shownBy = ""; cmp = null; $("#reader").classList.remove("split"); $("#selbar").hidden = true; hidePointChip();
     shareScreen();
     if (cur) route(true);
   }
   $("#reader").addEventListener("click", (e) => { if (e.target.closest("[data-close]")) closeDoc(); });
   $("#docnb").innerHTML = `${icon("notebook")}<span class="l-long">Notebook</span><span class="l-short">Notes</span>`;
   $("#docnb").onclick = toggleNotebook;
+  $("#doccmp").onclick = () => {
+    if (cmp) { cmp = null; return showDoc(); }
+    const d = viewList[openIdx]; if (!d) return;
+    openPicker((t) => { const o = cur.docs.find((x) => x.title === t); if (o) { cmp = { id: o.id }; showDoc(); } }, "Pick a file to read beside this one. Your partner's files: ask them to show you one while yours is open.", d.id);
+  };
 
   // ---------- photo zoom ----------
   const Z = { s: 1, x: 0, y: 0, pts: new Map(), pinch: null, from: null, tap: 0, moved: false };
@@ -1973,6 +2019,8 @@
     if (Z.s <= 1.001) { Z.x = 0; Z.y = 0; }
     Z.x = Math.min(mx, Math.max(-mx, Z.x)); Z.y = Math.min(my, Math.max(-my, Z.y));
     img.style.transform = `translate(${Z.x}px, ${Z.y}px) scale(${Z.s})`;
+    const mk = $("#zoom-mark");
+    if (Z.spot) { const r = img.getBoundingClientRect(); mk.hidden = false; mk.style.left = r.left + Z.spot.x * r.width + "px"; mk.style.top = r.top + Z.spot.y * r.height + "px"; mk.dataset.by = Z.spot.by; } else mk.hidden = true;
     $("#zoom").classList.toggle("zoomed", Z.s > 1.01);
     $("#zoom-out").disabled = Z.s <= 1.001; $("#zoom-in").disabled = Z.s >= 4.999;
   }
@@ -1982,12 +2030,25 @@
     Z.s = s; Z.x = qx - s * lx; Z.y = qy - s * ly; zApply();
   }
   const zoomBy = (k) => zoomAt(Z.s * k, 0, 0);
-  function openZoom(img, from) {
+  function zoomPointBtn() {
+    const b = $("#zoom-point"), can = !!(live && partner() && cur && Z.from?.closest?.("#reader-doc article"));
+    b.hidden = !can; if (!can) return;
+    b.classList.toggle("on", Z.aim);
+    b.textContent = Z.aim ? "Tap the spot…" : "Point";
+    b.setAttribute("aria-label", Z.aim ? "Tap the spot to point at, or press again to cancel" : "Point your partner at a spot in this photo");
+  }
+  function openZoom(img, from, centre) {
     const zi = $("#zoom-img");
+    const sp = from?.dataset?.spot?.split("|");
+    Z.spot = sp ? { x: +sp[0], y: +sp[1], by: sp[2] } : null; Z.aim = false;
     zi.src = img.currentSrc || img.src; zi.alt = img.alt || "";
     Z.s = 1; Z.x = Z.y = 0; Z.pts.clear(); Z.pinch = null; Z.from = from;
     $("#zoom").hidden = false; pushLayer("zoom");
-    const go = () => zApply();
+    const go = () => {
+      zApply();
+      if (centre && Z.spot) { const w = zi.offsetWidth, h = zi.offsetHeight, sx = (Z.spot.x - 0.5) * w, sy = (Z.spot.y - 0.5) * h; zoomAt(2.2, sx, sy); Z.x -= sx * 1.2; Z.y -= sy * 1.2; zApply(); }
+    };
+    zoomPointBtn();
     if (zi.complete) go(); else zi.onload = go;
     $("#zoom-x").focus();
   }
@@ -2003,6 +2064,7 @@
     $("#zoom-x").onclick = closeZoom;
     $("#zoom-in").onclick = () => zoomBy(1.6);
     $("#zoom-out").onclick = () => zoomBy(1 / 1.6);
+    $("#zoom-point").onclick = () => { Z.aim = !Z.aim; zoomPointBtn(); };
     stg.addEventListener("wheel", (e) => { e.preventDefault(); zoomAt(Z.s * Math.exp(-e.deltaY * 0.0018), ...rel(e.clientX, e.clientY)); }, { passive: false });
     stg.addEventListener("pointerdown", (e) => { try { stg.setPointerCapture(e.pointerId); } catch { /* synthetic pointer */ } Z.pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); Z.pinch = null; if (Z.pts.size === 1) Z.moved = false; });
     stg.addEventListener("pointermove", (e) => {
@@ -2023,6 +2085,16 @@
       if (!Z.pts.has(e.pointerId)) return;
       Z.pts.delete(e.pointerId); if (Z.pts.size < 2) Z.pinch = null;
       if (Z.pts.size || Z.moved || e.type === "pointercancel") return;
+      if (Z.aim) {
+        const r = $("#zoom-img").getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+        if (x < 0 || x > 1 || y < 0 || y > 1) return;
+        const d = viewList[openIdx], i = [...($("#reader-doc article")?.querySelectorAll(".zoomin") || [])].indexOf(Z.from);
+        Z.aim = false; zoomPointBtn(); if (!d || i < 0) return;
+        const b = spotCode(i, x, y);
+        spotAt(b, "", false); Z.spot = { x, y, by: "You" }; zApply();
+        liveSend("point", d, `Pointed it out to ${pWho(partner())}`, { b });
+        return;
+      }
       const t = performance.now();
       if (t - Z.tap < 320) { Z.tap = 0; zoomAt(Z.s > 1.01 ? 1 : 2.5, ...rel(e.clientX, e.clientY)); } else Z.tap = t;
     };
