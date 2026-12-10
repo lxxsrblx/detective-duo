@@ -92,16 +92,18 @@
     ok("with the same transcript", $$("#chat > *").length === lines);
 
     await go("objectives"); $(".acc-open").click(); await wait();
-    const sel = $(".acc-proof select"), pick = (k) => $(`.acc-sus[data-k="${k}"]`).click();
-    const choose = (name) => { sel.value = [...sel.options].find((o) => o.textContent === name).value; sel.dispatchEvent(new Event("change")); };
+    const pick = (k) => $(`.acc-sus[data-k="${k}"]`).click();
+    const put = (slot, name) => { const x = $(`.theory select[data-slot="${slot}"]`); x.value = [...x.options].find((o) => o.textContent.startsWith(name)).value; x.dispatchEvent(new Event("change")); };
+    const theory = (m, e, o) => { put("motive", m); put("means", e); put("opportunity", o); };
     const accuse = async () => { $(".acc-go").click(); await until(() => /won't hold|evidence holds/.test($(".acc-msg")?.textContent || "")); return $(".acc-msg").textContent; };
-    pick(0); ok("a suspect without proof can't be accused", $(".acc-go").disabled && !$(".typeit"));
-    choose("First Report"); const wrongFile = await accuse();
-    ok("the wrong file is rejected", /won't hold/.test(wrongFile));
-    pick(1); choose("Confession"); const wrongName = await accuse();
+    pick(0); ok("a suspect without a theory can't be accused", $(".acc-go").disabled && !$(".typeit") && $$(".theory select").length === 3);
+    theory("First Report", "Confession", "First Report"); const wrongFile = await accuse();
+    ok("one part of three isn't enough", /won't hold/.test(wrongFile));
+    ok("the board stays filled in", $('.theory select[data-slot="means"]').value !== "");
+    pick(1); theory("Second Report", "Confession", "Photo: The Hall"); const wrongName = await accuse();
     ok("the wrong suspect gets the same answer", wrongName === wrongFile && !$(".acc-sus.wrong"));
-    pick(0); choose("Confession");
-    if (innerWidth > 620) ok("the right pair is accepted", /evidence holds/.test(await accuse()));
+    pick(0); theory("First Report", "Confession", "Photo: The Hall");
+    if (innerWidth > 620) ok("two parts convict, narrowly", /narrowly/.test(await accuse()));
     else {
       // ---- live: a partner in the room (phone width takes this road, desktop the solo one) ----
       $(".acc-x").click(); await wait(); await go("briefing");
@@ -153,28 +155,34 @@
       if (!$("#reader").hidden) { ok("and on the file itself (" + doc.length + ")", /Look at line two/.test($(".sticky.theirs")?.textContent || "")); $(".reader-x").click(); await wait(600); }
       TEST_PARTNER(room, { s: "objectives" });
       await go("objectives"); $(".acc-open").click(); await wait();
-      const sel2 = $(".acc-proof select");
-      const sign = (k, name) => { $(`.acc-sus[data-k="${k}"]`).click(); sel2.value = [...sel2.options].find((o) => o.textContent.startsWith(name)).value; sel2.dispatchEvent(new Event("change")); $(".acc-go").click(); };
+      const sign = (k) => { $(`.acc-sus[data-k="${k}"]`).click(); $(".acc-go").click(); };
+      const partnerBoard = async (m, e, o, t) => { TEST_PUT(`rooms/${room}/p/test-case/them`, { who: "B", code: "DD1." + btoa(JSON.stringify({ v: 1, c: "test-case", o: [], th: [["motive", m, t], ["means", e, t], ["opportunity", o, t], ["__proto__", "0-0", t]] })) }); await wait(900); };
+      const idOf = (name) => [...$(".theory select").options].find((o) => o.textContent.startsWith(name)).value;
+      const ids = [idOf("Second Report"), idOf("Confession"), idOf("Photo: The Hall")];
+      await partnerBoard(...ids, Date.now() + 5000);
+      ok("their theory board shows up on mine", $$(".theory select").map((x) => x.value).join() === ids.join() && ({}).motive === undefined);
       ok("with a partner, the warrant needs signing", $(".acc-go").textContent === "Sign the warrant");
-      const proofId = [...sel2.options].find((o) => o.textContent.startsWith("Confession")).value;
-      sign(0, "Confession"); await wait();
+      sign(0); await wait();
       ok("my signature waits for theirs", /Waiting for Detective B/.test($(".acc-msg").textContent) && !$(".warrant").textContent);
-      TEST_PARTNER(room, { sign: { c: "test-case", k: 1, d: proofId, n: 10 } }); await wait();
+      TEST_PARTNER(room, { sign: { c: "test-case", k: 1, d: ids.join(), n: 10 } }); await wait();
       ok("different names are revealed as not agreed", /Not agreed/.test($(".warrant").textContent) && /Connie Cook/.test($(".warrant").textContent) && !$(".closed-box"));
       $(".acc-x").click(); await wait();
       ok("waiting can be called off", !$("#accuse") && !TEST_READ(`rooms/${room}/players/me/sign`));
       $(".acc-open").click(); await wait();
-      const sel3 = $(".acc-proof select"); $('.acc-sus[data-k="0"]').click(); sel3.value = proofId; sel3.dispatchEvent(new Event("change"));
-      $(".acc-go").click(); await wait();
+      sign(0); await wait();
       ok("their old signature isn't reused", /Waiting for/.test($(".acc-msg").textContent));
-      TEST_PARTNER(room, { sign: { c: "test-case", k: 0, d: proofId, n: 11 } });
+      await partnerBoard(ids[0], ids[1], "", Date.now() + 10000);
+      ok("a change to the board withdraws my signature", /board changed/.test($(".acc-msg").textContent) && !TEST_READ(`rooms/${room}/players/me/sign`));
+      await partnerBoard(...ids, Date.now() + 15000); sign(0); await wait();
+      TEST_PARTNER(room, { sign: { c: "test-case", k: 0, d: ids.join(), n: 11 } });
       TEST_PUT(`rooms/${room}/p/test-case/them`, { who: "B", code: "DD1." + btoa(JSON.stringify({ v: 1, c: "test-case", o: [], e: [["x1:saw", Date.now() - 6e4, "B"], ["__proto__", 1, "A"]] })) }); await wait(900);
-      ok("two matching signatures close the case", await until(() => /evidence holds/.test($(".acc-msg")?.textContent || "")));
+      ok("two matching signatures close the case", await until(() => /airtight/.test($(".acc-msg")?.textContent || "")));
     }
     ok("and the case closes", await until(() => $(".closed-box") && !$("#accuse")));
     await wait(600);
     const result = $(".result-text")?.textContent || "";
     ok("the result card counts the wrong accusations", /2 wrong accusations/.test(result) && /no hints/.test(result));
+    ok("and says how strong the case was", innerWidth > 620 ? /narrow conviction/.test(result) : /airtight case/.test(result));
     ok("and gives nothing away", !/Basil|Butler|Confession|alpha/i.test(result));
     let shared; Object.defineProperty(navigator, "share", { configurable: true, value: async (d) => { shared = d; } });
     $("#share-result").click(); await wait();

@@ -318,7 +318,7 @@
     const { c, st } = cur;
     const hints = c.objectives.reduce((a, _, i) => a + hintCount(i), 0), wrong = (st.s.accused || []).length;
     const lies = Object.values(st.s.talk).reduce((a, T) => a + Object.keys(T.cracked).length, 0);
-    return `🔍 Detective Duo: ${c.title} Case closed.\n${[role() === "solo" ? "Solved solo" : "Solved as a pair", hints ? plural(hints, "hint") : "no hints", plural(lies, "lie") + " cracked", wrong ? plural(wrong, "wrong accusation") : "right first time"].join(" · ")}`;
+    return `🔍 Detective Duo: ${c.title} Case closed.\n${[role() === "solo" ? "Solved solo" : "Solved as a pair", hints ? plural(hints, "hint") : "no hints", plural(lies, "lie") + " cracked", wrong ? plural(wrong, "wrong accusation") : "right first time", st.s.verdict === 3 ? "airtight case" : st.s.verdict === 2 ? "narrow conviction" : ""].filter(Boolean).join(" · ")}`;
   }
   const resultLink = () => location.origin + location.pathname + `#/${cur.c.id}`;
   const shareHtml = () => howHtml() + `<section class="result" aria-label="Share your result"><p class="result-text">${esc(resultText())}</p><button class="btn gold" type="button" id="share-result">${icon("share")} Share ${role() === "solo" ? "my" : "our"} result</button></section>`;
@@ -762,7 +762,7 @@
         return st.s.keys[i - 2] || i === 1 ? `<div class="obj locked rest"><span class="num">${icon("lock")}</span><p>${left === 1 ? "One more objective opens" : `${left} more objectives open, one at a time,`} once you solve this one.</p></div>` : "";
       }
       return `<div class="obj open" data-i="${i}"><span class="num">${i + 1}</span><h3>Objective ${i + 1}</h3><p>${esc(o.q)}</p>
-        ${isAccuse(i) ? `<div class="accuse-cta"><button class="btn gold acc-open" type="button">Make your accusation</button>${o.proof ? "" : `<button class="link typeit" type="button">Type a name instead</button>`}</div>` : ""}
+        ${isAccuse(i) ? `<div class="accuse-cta"><button class="btn gold acc-open" type="button">Make your accusation</button>${o.theory ? "" : `<button class="link typeit" type="button">Type a name instead</button>`}</div>` : ""}
         <form ${isAccuse(i) ? "hidden" : ""}><input name="a" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${esc(o.placeholder)}" required><button class="btn">Submit</button></form>
         <p class="msg" aria-live="polite"></p>
         <div class="hints" aria-live="polite">${hintHtml(i)}</div>
@@ -893,11 +893,25 @@
     for (const sel of ["#app", ".audio"]) { const x = $(sel); if (x) x.inert = false; }
     $(".acc-open")?.focus();
   }
+  // the theory board: a file each for motive, means and opportunity. It's one board for the pair: [fileId, time]
+  const SLOTS = [["motive", "Motive", "Why they did it"], ["means", "Means", "The weapon, or the trace it left"], ["opportunity", "Opportunity", "What shows they could have done it"]];
+  const slotOf = (k) => cur.st.s.theory?.[k]?.[0] || "";
+  const boardNow = () => SLOTS.map(([k]) => slotOf(k)).join(",");
+  const theoryOut = () => Object.entries(cur.st.s.theory || {}).map(([k, [id, t]]) => [k, id, t]).sort((a, b) => (a[0] < b[0] ? -1 : 1));
+  function theoryIn(list) {
+    let n = 0;
+    for (const [k, id, t] of list || []) {
+      if (!SLOTS.some(([s]) => s === k) || !(id === "" || isDocId(id)) || !Number.isFinite(t) || cur.st.s.theory?.[k]?.[1] >= t) continue;
+      (cur.st.s.theory ||= {})[k] = [id, t]; n++;
+    }
+    return n;
+  }
+
   function openAccuse(i) {
     const { c, st } = cur;
     closeAccuse();
     const victim = c.title.replace(/^who killed\s*/i, "").replace(/\?$/, "");
-    const proof = c.objectives[i].proof;
+    const theory = c.objectives[i].theory;
     // with your partner on this case, the warrant takes two signatures
     const mate = partner(), together = !!(mate && mate.c === c.id);
     const el = document.createElement("div");
@@ -906,21 +920,22 @@
       <button class="acc-x" type="button" aria-label="Close">${icon("x")}</button>
       <p class="acc-kick">Objective ${i + 1} of ${c.objectives.length} · The final one</p>
       <h2 id="acc-h">Make your accusation</h2>
-      <p class="acc-q">Who killed ${esc(victim)}? ${proof ? "Pick the suspect, then the file that proves it." : "Pick the suspect the evidence points to."} If the case doesn't hold, you can always try again.</p>
+      <p class="acc-q">Who killed ${esc(victim)}? ${theory ? "Pick the suspect, then build your theory with a file for each part. Two parts must hold up, and all three make it airtight." : "Pick the suspect the evidence points to."} If the case doesn't hold, you can always try again.</p>
       <div class="acc-line">${c.suspects.map((s, k) => {
         const w = s.name.split(/\s+/), plate = `${w[w.length - 1]}${w.length > 1 ? ", " + w[0][0] + "." : ""}`.toUpperCase();
         return `<button type="button" class="acc-sus${st.s.cleared[k] ? " out" : ""}" data-k="${k}" aria-pressed="false">
           <span class="mug" aria-hidden="true">${s.photo ? `<img src="${esc(s.photo)}" alt="" loading="lazy">` : ""}<span class="placard">${esc(plate)}</span></span>
           <b>${esc(s.name)}</b><small>${esc(s.role)}${st.s.cleared[k] ? " · ruled out" : ""}</small></button>`;
       }).join("")}</div>
-      ${proof ? `<label class="acc-proof">Your proof<select><option value="">Choose a file…</option>${cur.docs.map((d) => held(d) ? `<option value="${d.id}">${esc(d.title)}</option>` : `<option ${together ? `value="${d.id}"` : "disabled"}>${esc(d.title)} (Detective ${d.owner} holds it)</option>`).join("")}</select></label>` : ""}
+      ${theory ? `<div class="theory">${SLOTS.map(([k, name, what]) => `<label class="acc-proof"><span>${name}<small>${what}</small></span><select data-slot="${k}"><option value="">Choose a file…</option>${cur.docs.map((d) => `<option value="${d.id}">${esc(d.title)}${held(d) ? "" : ` (Detective ${d.owner} holds it)`}</option>`).join("")}</select></label>`).join("")}</div>` : ""}
       <div class="warrant" aria-live="polite"></div>
       <div class="acc-bar"><p class="acc-msg" aria-live="polite">Choose a suspect.</p><button class="btn gold acc-go" type="button" disabled>${together ? "Sign the warrant" : "Accuse"}</button></div>
       ${together ? `<p class="acc-two">Two signatures needed. You each choose without seeing the other's, then both are revealed.</p>` : ""}</div>`;
     document.body.append(el); document.body.classList.add("noscroll"); shareScreen();
     for (const sel of ["#app", ".audio"]) { const x = $(sel); if (x) x.inert = true; }
-    const msg = $(".acc-msg", el), go = $(".acc-go", el), file = $(".acc-proof select", el);
-    const ready = () => { go.disabled = pick < 0 || (!!file && !file.value); };
+    const msg = $(".acc-msg", el), go = $(".acc-go", el), slots = [...el.querySelectorAll(".theory select")];
+    const filled = () => slots.every((x) => x.value);
+    const ready = () => { go.disabled = pick < 0 || !filled(); };
     let pick = -1, busyA = false;
     const choose = (k) => {
       if (busyA) return;
@@ -929,14 +944,23 @@
       msg.textContent = `Accuse ${c.suspects[k].name} of killing ${victim}?`; msg.className = "acc-msg";
       ready();
     };
-    if (file) file.onchange = ready;
+    // show the board as it stands; a change under a pending signature withdraws it
+    el._theory = () => {
+      slots.forEach((x) => (x.value = slotOf(x.dataset.slot)));
+      if (el.classList.contains("waiting") && live?.mine && live.mine.d !== boardNow()) {
+        live.mine = null; el.classList.remove("waiting"); busyA = false; fb?.D.update(roomRef(`/players/${fb.uid}`), { sign: null }).catch(() => {});
+        msg.className = "acc-msg bad"; msg.textContent = "The theory board changed. Look it over, then sign again.";
+      }
+      if (!busyA) ready();
+    };
+    slots.forEach((x) => (x.onchange = () => { (st.s.theory ||= {})[x.dataset.slot] = [x.value, Date.now()]; st.save(); el._theory(); }));
     el.querySelectorAll(".acc-sus").forEach((b) => (b.onclick = () => choose(+b.dataset.k)));
     const leavable = () => !busyA || el.classList.contains("waiting"); // waiting for a signature can always be called off
     $(".acc-x", el).onclick = () => { if (leavable()) closeAccuse(); };
     const onKey = (e) => { if (e.key === "Escape" && leavable()) closeAccuse(); };
     document.addEventListener("keydown", onKey); el._off = () => document.removeEventListener("keydown", onKey);
     const sheet = $(".warrant", el);
-    const decide = async (pick, docId, stamp) => {
+    const decide = async (pick, board, stamp) => {
       busyA = true; go.disabled = true; el.classList.add("deciding");
       const S = c.suspects[pick], card = el.querySelector(`.acc-sus[data-k="${pick}"]`);
       msg.className = "acc-msg"; msg.textContent = "The file goes to the district attorney…";
@@ -945,19 +969,25 @@
       for (const v of nameVariants(S.name)) { raw = await tryUnlock(c.objectives[i], v); if (raw) { used = v; break; } }
       await wait;
       el.classList.remove("deciding");
-      const doc = docId && cur.docs.find((d) => d.id === docId);
-      const proven = !proof || (!!doc && proof.includes(await sha(doc.title)));
+      // how many of the three parts hold
+      let holds = 0;
+      if (theory) for (const [n, id] of board.split(",").entries()) { const doc = cur.docs.find((d) => d.id === id); if (doc && theory[SLOTS[n][0]].includes(await sha(doc.title))) holds++; }
+      const proven = !theory || holds >= 2;
       if (!raw || !proven) {
         const tries = (st.s.tries[i] = (st.s.tries[i] || 0) + 1);
         if (!(st.s.accused ||= []).includes(stamp)) st.s.accused.push(stamp); // one wrong warrant counts once for the pair
         st.save();
-        // with proof in play, don't say which half was wrong
-        if (!proof) card.classList.add("wrong");
+        // with a theory in play, don't say which half was wrong
+        if (!theory) card.classList.add("wrong");
         card.setAttribute("aria-pressed", "false");
-        msg.className = "acc-msg bad"; msg.textContent = `${proof ? "That case won't hold up in court." : `The case against ${S.name} falls apart.`} ${tries >= 3 ? "Take a hint from the Goals page, or look again." : "Go back over the files, or try again."}`;
+        msg.className = "acc-msg bad"; msg.textContent = `${theory ? "That case won't hold up in court." : `The case against ${S.name} falls apart.`} ${tries >= 3 ? "Take a hint from the Goals page, or look again." : "Go back over the files, or try again."}`;
         busyA = false; choose.reset(); return;
       }
       card.classList.add("right"); msg.className = "acc-msg ok"; msg.textContent = `${S.name}. The evidence holds.`;
+      if (theory) {
+        st.s.verdict = holds; st.save();
+        msg.textContent += holds === 3 ? " An airtight case." : " Convicted, but narrowly: the defence picked one part of your theory apart.";
+      }
       await new Promise((r) => setTimeout(r, 1700));
       closeAccuse();
       await solveObjective(i, used, raw);
@@ -965,13 +995,14 @@
     choose.reset = () => { pick = -1; go.disabled = true; };
     // both picks, side by side, once both are in
     el._reveal = (mine, theirs, p) => {
-      const line = (who, g) => `<p><b>${esc(who)}</b> ${esc(c.suspects[g.k]?.name || "?")}<small>${esc(cur.docs.find((d) => d.id === g.d)?.title || "no file")}</small></p>`;
+      const line = (who, g) => `<p><b>${esc(who)}</b> ${esc(c.suspects[g.k]?.name || "?")}</p>`;
       const agreed = mine.k === theirs.k && mine.d === theirs.d;
       sheet.innerHTML = `${line("You", mine)}${line(pWho(p), theirs)}<span class="w-stamp ${agreed ? "yes" : "no"}">${agreed ? "Signed" : "Not agreed"}</span>`;
       sheet.scrollIntoView({ block: "nearest" }); navigator.vibrate?.(120);
       el.classList.remove("waiting"); busyA = false;
+      sheet.classList.toggle("boards", mine.d !== theirs.d);
       if (agreed) return decide(mine.k, mine.d, Math.max(mine.n, theirs.n));
-      msg.className = "acc-msg bad"; msg.textContent = "You don't agree. Talk it over, then sign again."; ready();
+      msg.className = "acc-msg bad"; msg.textContent = mine.k !== theirs.k ? "You don't agree. Talk it over, then sign again." : "Your theory boards didn't match yet. Check the board, then sign again."; ready();
     };
     el._alone = () => {
       if (!el.classList.contains("waiting")) return;
@@ -980,14 +1011,15 @@
       go.textContent = "Accuse";
     };
     go.onclick = () => {
-      if (pick < 0 || busyA || (file && !file.value)) return;
-      if (!together || !live || !partner()) return decide(pick, file?.value, Date.now());
-      const mine = { c: c.id, k: pick, d: file?.value || "", n: Date.now() };
+      if (pick < 0 || busyA || !filled()) return;
+      if (!together || !live || !partner()) return decide(pick, boardNow(), Date.now());
+      const mine = { c: c.id, k: pick, d: theory ? boardNow() : "", n: Date.now() };
       live.mine = mine; busyA = true; go.disabled = true; el.classList.add("waiting"); sheet.innerHTML = "";
       msg.className = "acc-msg"; msg.textContent = `Signed. Waiting for ${pWho(partner())} to sign…`;
       fb.D.update(roomRef(`/players/${fb.uid}`), { sign: mine }).catch(() => {});
       checkSigns();
     };
+    el._theory();
     requestAnimationFrame(() => (el.querySelector(".acc-sus:not(.out)") || el.querySelector(".acc-sus")).focus());
   }
 
@@ -1092,7 +1124,7 @@
     const r = Object.keys(st.s.cleared).filter((i) => st.s.cleared[i]);
     const t = Object.fromEntries(Object.entries(st.s.typed || {}).filter(([i]) => st.s.keys[i]));
     const h = c.objectives.map((_, i) => hintCount(i)), a = [...(st.s.accused || [])].sort();
-    const json = JSON.stringify({ v: 1, c: c.id, o, q, m, x, l, r, t, h, a, e: eventsOut(), w: wallOut(), n: notesOut() }).replace(/[\u0080-\uffff]/g, (ch) => "\\u" + ch.charCodeAt(0).toString(16).padStart(4, "0"));
+    const json = JSON.stringify({ v: 1, c: c.id, o, q, m, x, l, r, t, h, a, e: eventsOut(), th: theoryOut(), vd: st.s.verdict || 0, w: wallOut(), n: notesOut() }).replace(/[\u0080-\uffff]/g, (ch) => "\\u" + ch.charCodeAt(0).toString(16).padStart(4, "0"));
     return "DD1." + toB64u(json);
   }
   function parseCode(raw) {
@@ -1104,7 +1136,7 @@
     return d;
   }
   async function mergeCode(raw) {
-    const d = parseCode(raw), { c, st } = cur, got = { o: 0, q: 0, x: 0, l: 0, w: 0, n: [] };
+    const d = parseCode(raw), { c, st } = cur, got = { o: 0, q: 0, x: 0, l: 0, w: 0, th: 0, n: [] };
     for (let i = 0; i < c.objectives.length; i++) {
       const v = d.o[i]; if (!v) break;
       if (st.s.keys[i]) continue;
@@ -1131,6 +1163,7 @@
       st.s.board.links.push(k); pin(l.a); pin(l.b); got.l++;
     }
     got.w = wallIn(d.w); got.n = notesIn(d.n); eventsIn(d.e);
+    got.th = theoryIn(d.th); if ((d.vd === 2 || d.vd === 3) && !st.s.verdict) st.s.verdict = d.vd;
     for (const i of d.r || []) st.s.cleared[i] = true;
     (d.h || []).forEach((n, i) => { if (n > (+st.s.teamHints?.[i] || 0)) (st.s.teamHints ||= {})[i] = Math.min(3, +n); });
     if (d.a?.length) st.s.accused = [...new Set([...(st.s.accused || []), ...d.a])];
@@ -1391,6 +1424,11 @@
       got.n.forEach((id) => (noteTold[id.replace(/^-/, "")] = Date.now()));
       if (fresh.length) news.push("left a note on a file");
       if (got.w) board.refresh?.();
+      if (got.th) {
+        $("#accuse")?._theory();
+        if (!$("#accuse") && !(Date.now() - (noteTold.theory || 0) < 60e3)) news.push("worked on the theory board");
+        noteTold.theory = Date.now();
+      }
       if (got.n.length && !$("#reader").hidden && viewList[openIdx]) drawStickies(viewList[openIdx]);
       if (got.n.length && !news.length) redrawKeepingInput(); // the list shows the note's words
       if (news.length) { flash(`${who} ${news.join(" and ")}`); redrawKeepingInput(); }

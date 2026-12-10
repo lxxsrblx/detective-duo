@@ -8,7 +8,7 @@ export default {
   epilogue: "<p>It was the butler.</p>",
   objectives: [
     { q: "What is the password?", placeholder: "one word", hint: "It is the first Greek letter.", answers: ["alpha"], message: "Yes." },
-    { q: "Who killed the dummy?", placeholder: "name", hint: "Read the confession.", answers: ["Basil Butler", "Butler"], proof: ["Confession"], message: "Solved." },
+    { q: "Who killed the dummy?", placeholder: "name", hint: "Read the confession.", answers: ["Basil Butler", "Butler"], theory: { motive: ["Second Report"], means: ["Confession"], opportunity: ["Photo: The Hall"] }, message: "Solved." },
   ],
   docs: [
     doc("First Report"),

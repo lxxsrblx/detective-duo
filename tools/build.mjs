@@ -99,8 +99,18 @@ export async function buildCase(src, old) {
     if (old?.objectives[i] && !kept) console.warn(`  objective ${i + 1}: no answer matches the published one, so progress past it resets`);
     const wraps = [];
     for (const a of o.answers) wraps.push(await seal(await deriveKey(norm(a), salt, ["encrypt"]), raw));
-    for (const t of o.proof || []) if (!stageOf.has(t)) fail(`objective ${i + 1}: unknown proof doc "${t}"`);
-    out.objectives.push({ q: o.q, placeholder: o.placeholder, hint: o.hint, proof: o.proof && await Promise.all(o.proof.map(sha)), salt: b64(salt), wraps });
+    // theory: the files that hold up as motive, means and opportunity in the final accusation
+    let theory;
+    if (o.theory) {
+      theory = {};
+      for (const part of ["motive", "means", "opportunity"]) {
+        const files = o.theory[part];
+        if (!files?.length) fail(`objective ${i + 1}: theory has no ${part}`);
+        for (const t of files) if (!stageOf.has(t)) fail(`objective ${i + 1}: unknown theory doc "${t}"`);
+        theory[part] = await Promise.all(files.map(sha));
+      }
+    }
+    out.objectives.push({ q: o.q, placeholder: o.placeholder, hint: o.hint, theory, salt: b64(salt), wraps });
     const payload = { msg: o.message || "", docs: src.docs.filter((d) => d.stage === i + 1), talks: talkStaged[i + 1], links: linksStaged[i + 1], epilogue: i === n - 1 ? src.epilogue : undefined };
     const stageKey = await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt"]);
     out.stages.push(await seal(stageKey, enc.encode(JSON.stringify(payload))));
