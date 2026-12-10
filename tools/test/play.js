@@ -210,6 +210,10 @@
     const result = $(".result-text")?.textContent || "";
     ok("the result card counts the wrong accusations", /2 wrong accusations/.test(result) && /no hints/.test(result));
     ok("and says how strong the case was", innerWidth > 620 ? /narrow conviction/.test(result) : /airtight case/.test(result));
+    ok("a closed case earns a shield, with what it cost", /shield/.test($(".grade").textContent) && /2 wrong accusations−20/.test($(".grade").textContent) && /shield/.test(result));
+    location.hash = "#/"; await wait(600);
+    ok("the archive shows the shield and the rank", $(".folder .shield") && /points/.test($(".career")?.textContent || ""));
+    await go("briefing");
     ok("and gives nothing away", !/Basil|Butler|Confession|alpha/i.test(result));
     let shared; Object.defineProperty(navigator, "share", { configurable: true, value: async (d) => { shared = d; } });
     $("#share-result").click(); await wait();

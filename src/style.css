@@ -1449,3 +1449,14 @@ body:has(#reader:not([hidden])) .toast{bottom:5.2rem}
 .clue{display:inline-block;padding:.1rem .45rem;border:1px solid currentColor;border-radius:2px;font:.72rem var(--mono)}
 .clue.got{color:#2e6b34}.clue.missed{color:#a3322a}
 .extra .caller{display:block;width:6.5rem;aspect-ratio:3/4;object-fit:cover;margin:0 auto .6rem;border:4px solid #efe6d2;transform:rotate(-1.5deg)}
+
+/* detective rank */
+.career{margin:.2rem 0 0;font:.85rem var(--mono)}
+.career b{color:var(--gold);letter-spacing:.1em;text-transform:uppercase;margin-right:.4rem}
+.shield{display:inline-block;padding:.1rem .45rem;border:1px solid currentColor;border-radius:3px;font:700 .66rem var(--mono);letter-spacing:.1em;text-transform:uppercase}
+.shield.gold{color:#8a6410;background:#f4dc9a}.shield.silver{color:#4d5358;background:#dfe3e6}.shield.bronze{color:#6e3d1c;background:#e8bd99}.shield.tin{color:#55504a;background:#cfc8bd}
+.grade{max-width:24rem;margin:1.2rem auto;text-align:center}
+.grade .shield.big{margin:0;padding:.5rem 1.1rem;font-size:1rem;border:3px double currentColor}
+.grade .score{margin:.5rem 0;font:.9rem var(--mono)}
+.grade ul{list-style:none;margin:0;padding:0;text-align:left;font:.85rem var(--mono)}
+.grade li{display:flex;justify-content:space-between;gap:1rem;padding:.3rem 0;border-bottom:1px dashed currentColor}

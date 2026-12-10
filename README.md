@@ -30,6 +30,15 @@ Preview locally: `python3 -m http.server` then open http://localhost:8000
 `node tools/test.mjs` plays a made-up case (`tools/test/case.mjs`) in headless Chrome at desktop and phone width.
 The deploy runs it and stops if anything fails. Live play is checked against a stand-in database, so real connections and finger dragging still need two phones.
 
+## App Check (optional)
+
+Stops scripts outside this site from using the live database.
+
+1. In the Google Cloud console for the Firebase project, create a reCAPTCHA Enterprise **website** key (score based) for the domain the site is served from.
+2. In the Firebase console, under App Check, register the web app with the reCAPTCHA Enterprise provider and that key.
+3. Put the key in `APPCHECK_KEY` in `src/app.js` and deploy.
+4. Once App Check shows the database requests as verified, click **Enforce** for Realtime Database.
+
 ## Installable, works offline
 
 `manifest.webmanifest` + `sw.js` make it an installable app (home-screen icon, full screen). On deploy,

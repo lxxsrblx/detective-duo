@@ -143,6 +143,17 @@
   const app = $("#app");
   const DIFF = ["Easy", "Easy", "Medium", "Hard", "Brutal"];
 
+  // ---------- detective rank: a shield for each closed case, and a rank for the pile of them ----------
+  // A case starts at 100 points; what it took off is listed with the shield. [lowest score, name, colour]
+  const SHIELDS = [[90, "Gold shield", "gold"], [70, "Silver shield", "silver"], [50, "Bronze shield", "bronze"], [0, "Tin shield", "tin"]];
+  const shieldFor = (score) => SHIELDS.find(([min]) => score >= min);
+  const RANKS = [[0, "Rookie"], [1, "Officer"], [150, "Sergeant"], [300, "Lieutenant"], [450, "Captain"], [540, "Chief of Detectives"]];
+  function careerHtml(scores) {
+    if (!scores.length) return "";
+    const points = scores.reduce((a, b) => a + b, 0), at = RANKS.findLastIndex(([min]) => points >= min), next = RANKS[at + 1];
+    return `<p class="career"><b>${RANKS[at][1]}</b> ${points} points${next ? ` · ${next[0] - points} to ${next[1]}` : ""}</p>`;
+  }
+
   function home() {
     document.title = "Detective Duo · Cold Case Files";
     cur = null;
@@ -160,17 +171,17 @@
         <ol class="how3"><li><b>1</b> Read the files</li><li><b>2</b> Catch them lying</li><li><b>3</b> Pin the clues</li></ol>
         ${cta ? `<a class="btn cta" href="#/${cases[cta[0]].id}">${cta[1]}: ${esc(cases[cta[0]].title)} →</a>` : ""}
         <div class="homelive" id="homelive"></div>
-        <p class="record">${solved} of ${cases.length} case${cases.length === 1 ? "" : "s"} closed</p></header>
+        <p class="record">${solved} of ${cases.length} case${cases.length === 1 ? "" : "s"} closed</p>${careerHtml(cases.filter((c, i) => prog[i] === c.objectives.length).map((c) => store(c).s.score).filter(Number.isFinite))}</header>
       <main class="wrap rise"><h2 class="sect"><span class="tape">The Archive</span></h2><div class="shelf">` +
       cases.map((c, i) => {
-        const n = prog[i], t = c.objectives.length, done = n === t;
+        const n = prog[i], t = c.objectives.length, done = n === t, score = done ? store(c).s.score : undefined;
         const label = done ? ["CLOSED", ""] : n ? ["IN PROGRESS", ""] : i === easiest && !anyProgress ? ["START HERE", "start"] : i === newest ? ["NEW", ""] : null;
         return `<a class="folder ${done ? "closed" : ""}" href="#/${c.id}">
           <span class="clip" aria-hidden="true"></span>
           ${label ? `<span class="tab-label ${label[1]}">${label[0]}</span>` : ""}
           ${c.cover ? `<img class="cover" src="${esc(c.cover)}" alt="" loading="lazy">` : ""}<p class="caseno">CASE No. ${esc(c.caseNo || "")}</p>
           <h3>${esc(c.title)}</h3><p class="meta">${esc(c.tagline)}</p>
-          <div class="cardfoot"><span class="dpill" title="Difficulty ${c.difficulty || 3} of 5">${DIFF[(c.difficulty || 3) - 1]}</span><span class="solvedtxt">${n} / ${t} solved</span></div>
+          <div class="cardfoot"><span class="dpill" title="Difficulty ${c.difficulty || 3} of 5">${DIFF[(c.difficulty || 3) - 1]}</span>${Number.isFinite(score) ? `<span class="shield ${shieldFor(score)[2]}">${shieldFor(score)[1]}</span>` : ""}<span class="solvedtxt">${n} / ${t} solved</span></div>
           <ol class="steps sm" aria-hidden="true">${c.objectives.map((_, k) => `<li class="${k < n ? "on" : ""}"></li>`).join("")}</ol></a>`;
       }).join("") +
       `<div class="folder empty"><p class="caseno">CASE No. ${String(cases.length + 1).padStart(3, "0")}</p><h3>More coming…</h3><p class="meta">The next file is still being dug out of storage.</p></div></div></main>`;
@@ -249,6 +260,8 @@
       const lies = cur.talks.flat().filter((it) => it.lie).length;
       const cracked = Object.values(st.s.talk).reduce((a, T) => a + Object.keys(T.cracked).length, 0);
       const read = cur.docs.filter((d) => held(d) && st.s.read[d.id]).length, held0 = cur.docs.filter(held).length;
+      const { score } = grade();
+      if (st.s.score !== score) { st.s.score = score; st.save(); }
       stats = `<div class="rank recap"><b>Your casework</b><span>Files read ${read}/${held0}</span><span>Lies cracked ${cracked}/${lies}</span><span>Connections ${st.s.board.links.length}/${cur.links.length}</span></div>`;
     }
     const done = !!last;
@@ -277,7 +290,7 @@
         <dl class="memo-meta"><dt>To</dt><dd>${role() === "solo" ? "Investigator on duty" : `Detective ${role()}`}</dd><dt>From</dt><dd>Cold Case Unit</dd><dt>Date</dt><dd>${today}</dd><dt>Re</dt><dd>${esc(c.title)}</dd>
           <dt>Encl.</dt><dd>${c.docs0.length} files · ${c.suspects.length} suspects · ${c.objectives.length} objectives</dd></dl>${margin}
         <div class="prose">${c.briefing}</div></article></div>` +
-      (last ? `<div class="closed-box"><h2>Case Closed</h2>${last.epilogue}${stats}${shareHtml()}${caseStory()}</div>` : "");
+      (last ? `<div class="closed-box"><h2>Case Closed</h2>${last.epilogue}${gradeHtml()}${stats}${shareHtml()}${caseStory()}</div>` : "");
     if ($("#wb-x")) $("#wb-x").onclick = () => { cur.back = 0; $(".welcome")?.remove(); };
     if ($("#share-result")) $("#share-result").onclick = shareResult;
   }
@@ -315,11 +328,28 @@
 
   const hintCount = (i) => Math.max(+cur.st.s.hinted[i] || 0, +cur.st.s.teamHints?.[i] || 0);
   const plural = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
+  // what the case cost: [what, points] for each thing
+  function grade() {
+    const { c, st } = cur, s = st.s, off = [];
+    const hints = c.objectives.reduce((a, _, i) => a + hintCount(i), 0), wrong = (s.accused || []).length;
+    const missed = cur.talks.reduce((a, list, si) => a + list.filter((it) => it.lie && !s.talk[si]?.cracked[it.id]).length, 0);
+    if (hints) off.push([plural(hints, "hint"), 5 * hints]);
+    if (wrong) off.push([plural(wrong, "wrong accusation"), 10 * wrong]);
+    if (missed) off.push([`${plural(missed, "lie")} never cracked`, 5 * missed]);
+    if (s.verdict === 2) off.push(["a narrow conviction", 10]);
+    if (s.verdict && extra("scene") && !s.night?.done) off.push(["the night never put in order", 5]); // closed since the night was added
+    return { off, score: Math.max(0, 100 - off.reduce((a, [, n]) => a + n, 0)) };
+  }
+  function gradeHtml() {
+    const { off, score } = grade(), [, name, colour] = shieldFor(score);
+    return `<section class="grade" aria-label="Your rating"><p class="shield big ${colour}">${name}</p><p class="score">${score} out of 100</p>
+      ${off.length ? `<ul>${off.map(([what, n]) => `<li><span>${esc(what)}</span><b>−${n}</b></li>`).join("")}</ul>` : "<p>Nothing taken off. A clean case.</p>"}</section>`;
+  }
   function resultText() {
     const { c, st } = cur;
     const hints = c.objectives.reduce((a, _, i) => a + hintCount(i), 0), wrong = (st.s.accused || []).length;
     const lies = Object.values(st.s.talk).reduce((a, T) => a + Object.keys(T.cracked).length, 0);
-    return `🔍 Detective Duo: ${c.title} Case closed.\n${[role() === "solo" ? "Solved solo" : "Solved as a pair", hints ? plural(hints, "hint") : "no hints", plural(lies, "lie") + " cracked", wrong ? plural(wrong, "wrong accusation") : "right first time", st.s.night?.done ? "night reconstructed" : "", st.s.verdict === 3 ? "airtight case" : st.s.verdict === 2 ? "narrow conviction" : ""].filter(Boolean).join(" · ")}`;
+    return `🔍 Detective Duo: ${c.title} Case closed.\n${[role() === "solo" ? "Solved solo" : "Solved as a pair", hints ? plural(hints, "hint") : "no hints", plural(lies, "lie") + " cracked", wrong ? plural(wrong, "wrong accusation") : "right first time", st.s.night?.done ? "night reconstructed" : "", st.s.verdict === 3 ? "airtight case" : st.s.verdict === 2 ? "narrow conviction" : "", shieldFor(grade().score)[1].toLowerCase()].filter(Boolean).join(" · ")}`;
   }
   const resultLink = () => location.origin + location.pathname + `#/${cur.c.id}`;
   const shareHtml = () => (extra("scene") ? `<button type="button" class="callbtn seehow" id="see-how"><b>See how it happened</b><span>The case replayed, clue by clue</span></button>` : "") + howHtml() + `<section class="result" aria-label="Share your result"><p class="result-text">${esc(resultText())}</p><button class="btn gold" type="button" id="share-result">${icon("share")} Share ${role() === "solo" ? "my" : "our"} result</button></section>`;
@@ -1375,6 +1405,8 @@
     projectId: "detective-duo-web",
     appId: "1:25086322035:web:39304e4427489843b39106",
   };
+  // reCAPTCHA Enterprise site key for App Check (public, like the config above). Empty = not set up yet.
+  const APPCHECK_KEY = "";
   const FBV = "12.6.0", ROOM_ABC = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   let fb = null, fbLoading = null, live = null, liveTimer = 0, liveQueue = Promise.resolve(), liveResumed = false;
   function fbInit() {
@@ -1384,7 +1416,12 @@
     return (fbLoading ||= (async () => {
       const base = `https://www.gstatic.com/firebasejs/${FBV}/`;
       const [{ initializeApp }, A, D] = await Promise.all(["firebase-app.js", "firebase-auth.js", "firebase-database.js"].map((f) => import(base + f)));
-      const app = initializeApp(FB), cred = await A.signInAnonymously(A.getAuth(app));
+      const app = initializeApp(FB);
+      if (APPCHECK_KEY) {
+        const K = await import(base + "firebase-app-check.js");
+        K.initializeAppCheck(app, { provider: new K.ReCaptchaEnterpriseProvider(APPCHECK_KEY), isTokenAutoRefreshEnabled: true });
+      }
+      const cred = await A.signInAnonymously(A.getAuth(app));
       fb = { db: D.getDatabase(app), uid: cred.user.uid, D };
       return fb;
     })().catch((e) => { fbLoading = null; console.warn("live:", e); throw new Error("Couldn't reach the live server. Check your connection and try again."); }));
