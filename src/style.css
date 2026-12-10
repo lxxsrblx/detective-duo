@@ -1460,3 +1460,8 @@ body:has(#reader:not([hidden])) .toast{bottom:5.2rem}
 .grade .score{margin:.5rem 0;font:.9rem var(--mono)}
 .grade ul{list-style:none;margin:0;padding:0;text-align:left;font:.85rem var(--mono)}
 .grade li{display:flex;justify-content:space-between;gap:1rem;padding:.3rem 0;border-bottom:1px dashed currentColor}
+/* the call card sits close to whatever is under it */
+.wrap.callbar{padding-top:1rem;padding-bottom:0}
+.callbar .callbtn{margin:0}
+.callbar:not(:empty)+#pane{padding-top:1rem}
+.callbar:not(:empty)+#pane>:first-child,.callbar:not(:empty)+#pane>.dossier:first-child{margin-top:0}
