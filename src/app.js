@@ -203,6 +203,7 @@
           <span class="meta">${closed ? "CASE CLOSED" : `${n} of ${t}<span class="l-long"> objectives</span> solved`}</span>${closed ? "" : `<button type="button" class="rolechip ${role() === "solo" ? "solo" : ""}" id="rolechip" aria-label="Playing ${role() === "solo" ? "solo" : `as Detective ${role()}`}. Change how you're playing">${role() === "solo" ? `<span class="l-long">Playing solo</span><span class="l-short">Solo</span>` : `<span class="l-long">Playing as Detective ${role()}</span><span class="l-short">Detective ${role()}</span>`}<span class="caret" aria-hidden="true">▾</span></button>`}</div>
       </header>
       <nav class="tabs" aria-label="Case sections">${TAB_UI.map(([k, ic, l, pp]) => `<a href="#/${id}/${k}" class="${k === shownTab ? "on" : ""}"><span class="ti" aria-hidden="true">${ic}</span><span class="tl">${l}</span>${pp}</a>`).join("")}</nav>
+      <div class="wrap callbar" id="callbar"></div>
       <main class="wrap rise ${tab === "board" ? "wide" : ""}" id="pane"></main>
       <footer class="casefoot"><span>Progress is saved on this device. Live play also syncs it with your partner.</span></footer>`;
     $("#share").onclick = () => openSync();
@@ -211,7 +212,7 @@
     const pane = $("#pane");
     ({ briefing, evidence, suspects, board, objectives }[tab] || ((p) => talkView(p, +sub)))(pane);
     if (!keepScroll) scrollTo(0, 0);
-    liveChip(); liveDrain(); shareScreen();
+    callbar(); liveChip(); liveDrain(); shareScreen();
     if (showCard) { renderShowCard(); if (showCard.go) showCardAct(); }
     if (tab === "objectives" && sub === "accuse") { history.replaceState(null, "", `#/${id}/objectives`); if (n < t && isAccuse(n)) openAccuse(n); }
     if (liveCode) { history.replaceState(null, "", `#/${id}/briefing`); openSync(); liveJoinUI(liveCode); }
@@ -318,10 +319,10 @@
     const { c, st } = cur;
     const hints = c.objectives.reduce((a, _, i) => a + hintCount(i), 0), wrong = (st.s.accused || []).length;
     const lies = Object.values(st.s.talk).reduce((a, T) => a + Object.keys(T.cracked).length, 0);
-    return `🔍 Detective Duo: ${c.title} Case closed.\n${[role() === "solo" ? "Solved solo" : "Solved as a pair", hints ? plural(hints, "hint") : "no hints", plural(lies, "lie") + " cracked", wrong ? plural(wrong, "wrong accusation") : "right first time", st.s.verdict === 3 ? "airtight case" : st.s.verdict === 2 ? "narrow conviction" : ""].filter(Boolean).join(" · ")}`;
+    return `🔍 Detective Duo: ${c.title} Case closed.\n${[role() === "solo" ? "Solved solo" : "Solved as a pair", hints ? plural(hints, "hint") : "no hints", plural(lies, "lie") + " cracked", wrong ? plural(wrong, "wrong accusation") : "right first time", st.s.night?.done ? "night reconstructed" : "", st.s.verdict === 3 ? "airtight case" : st.s.verdict === 2 ? "narrow conviction" : ""].filter(Boolean).join(" · ")}`;
   }
   const resultLink = () => location.origin + location.pathname + `#/${cur.c.id}`;
-  const shareHtml = () => howHtml() + `<section class="result" aria-label="Share your result"><p class="result-text">${esc(resultText())}</p><button class="btn gold" type="button" id="share-result">${icon("share")} Share ${role() === "solo" ? "my" : "our"} result</button></section>`;
+  const shareHtml = () => (extra("scene") ? `<button type="button" class="callbtn seehow" id="see-how"><b>See how it happened</b><span>The case replayed, clue by clue</span></button>` : "") + howHtml() + `<section class="result" aria-label="Share your result"><p class="result-text">${esc(resultText())}</p><button class="btn gold" type="button" id="share-result">${icon("share")} Share ${role() === "solo" ? "my" : "our"} result</button></section>`;
   async function shareResult() {
     const text = resultText(), url = resultLink();
     if (navigator.share) {
@@ -775,7 +776,7 @@
   // ---------- objectives ----------
   function objectives(p) {
     const { c, st, payloads } = cur;
-    p.innerHTML = `<h2 class="sect"><span class="tape">Objectives</span></h2><div class="trail">` + c.objectives.map((o, i) => {
+    p.innerHTML = `<h2 class="sect"><span class="tape">Objectives</span></h2>${extra("night") && !closedNow() ? `<button type="button" class="callbtn nightbtn" id="night-open"><b>Reconstruct the night</b><span>${st.s.night?.done ? "Done. Look it over" : "Put what happened in order before you accuse"}</span></button>` : ""}<div class="trail">` + c.objectives.map((o, i) => {
       const done = !!st.s.keys[i], open = i === 0 || !!st.s.keys[i - 1];
       if (done) return `<div class="obj done"><span class="num">${icon("check")}</span><span class="solvedstamp" aria-hidden="true">Solved</span><h3>Objective ${i + 1}</h3><p>${esc(o.q)}</p><p class="ok">${esc(payloads[i].msg)}</p></div>`;
       if (!open) {
@@ -837,7 +838,7 @@
     const target = `#/${c.id}/${closed ? "briefing" : "evidence"}`;
     if (location.hash === target) route(); else location.hash = target;
     const nq = (pl.talks || []).length;
-    flash(closed ? "Case closed!" : `Objective ${i + 1} solved · ${pl.docs.length} new file${pl.docs.length === 1 ? "" : "s"}${nq ? ` · ${nq} new question${nq === 1 ? "" : "s"}` : ""}`);
+    flash(closed ? "Case closed!" : `Objective ${i + 1} solved · ${pl.docs.length} new file${pl.docs.length === 1 ? "" : "s"}${nq ? ` · ${nq} new question${nq === 1 ? "" : "s"}` : ""}${pl.call ? " · the phone's ringing" : ""}`);
   }
 
   // ---------- the accusation: the final "Who killed…?" is answered from a lineup ----------
@@ -927,6 +928,145 @@
     }
     return n;
   }
+
+  // ---------- the phone call, the night to put in order, and how it happened ----------
+  // All three come out of the unlocked stages (cur.payloads), so nothing here is readable before it's earned.
+  const extra = (k) => cur.payloads.find((p) => p && p[k])?.[k];
+  const closedNow = () => solvedCount(cur.c) === cur.c.objectives.length;
+
+  // a full-screen sheet, like the accusation: one at a time
+  function sheet(label, html) {
+    closeSheet();
+    const el = document.createElement("div");
+    el.className = "accuse extra"; el.id = "extra";
+    el.innerHTML = `<div class="acc-box" role="dialog" aria-modal="true" aria-label="${esc(label)}"><button class="acc-x" type="button" aria-label="Close">${icon("x")}</button><div class="x-body">${html}</div></div>`;
+    document.body.append(el); document.body.classList.add("noscroll");
+    for (const s of ["#app", ".audio"]) { const x = $(s); if (x) x.inert = true; }
+    const onKey = (e) => { if (e.key === "Escape") closeSheet(); };
+    document.addEventListener("keydown", onKey);
+    el._off = () => document.removeEventListener("keydown", onKey);
+    $(".acc-x", el).onclick = closeSheet; $(".acc-x", el).focus();
+    return el;
+  }
+  function closeSheet() {
+    const el = $("#extra"); if (!el) return;
+    el._off(); el.remove(); document.body.classList.remove("noscroll");
+    for (const s of ["#app", ".audio"]) { const x = $(s); if (x) x.inert = false; }
+  }
+
+  // --- the call: each detective gets one question (solo gets two); whatever isn't asked is never heard
+  const mySlot = () => {
+    const asked = cur.st.s.call || {};
+    return (role() === "solo" ? ["S1", "S2"] : [role()]).find((k) => !asked[k]);
+  };
+  const callOut = () => Object.entries(cur.st.s.call || {}).map(([k, [id, t]]) => [k, id, t]).sort((a, b) => (a[0] < b[0] ? -1 : 1));
+  function callIn(list) {
+    let n = 0;
+    for (const [k, id, t] of list || []) {
+      if (!["A", "B", "S1", "S2"].includes(k) || !/^[\w-]{1,30}$/.test(id) || !Number.isFinite(t) || cur.st.s.call?.[k]) continue;
+      (cur.st.s.call ||= {})[k] = [id, t]; n++;
+    }
+    return n;
+  }
+  function callbar() {
+    const bar = $("#callbar"); if (!bar) return;
+    const call = extra("call");
+    if (!call || closedNow()) { bar.innerHTML = ""; return; }
+    const fresh = !Object.keys(cur.st.s.call || {}).length;
+    bar.innerHTML = `<button type="button" class="callbtn${fresh ? " ringing" : ""}" id="call-open"><b>${fresh ? "Incoming call" : "The phone call"}</b><span>${esc(call.who)}${mySlot() ? " · your question is waiting" : " · read it again"}</span></button>`;
+  }
+  function openCall() {
+    const call = extra("call"); if (!call || $("#accuse")) return;
+    const el = sheet(`Phone call from ${call.who}`, "");
+    el._call = () => {
+      const asked = Object.entries(cur.st.s.call || {}).sort((a, b) => a[1][1] - b[1][1]), slot = mySlot(), taken = new Set(asked.map(([, [id]]) => id));
+      const sur = esc(call.who.split(/\s+/).pop().toUpperCase());
+      $(".x-body", el).innerHTML = `<p class="acc-kick">On the line</p><h2>${esc(call.who)}</h2><p class="acc-q">${esc(call.role)}</p>
+        <div class="call-lines"><p><b>${sur}:</b> ${esc(call.open)}</p>${asked.map(([k, [id]]) => { const q = call.questions.find((x) => x.id === id); return q ? `<p class="me"><b>${k[0] === "S" ? "DET" : `DET ${k}`}:</b> ${esc(q.q)}</p><p><b>${sur}:</b> ${esc(q.a)}</p>` : ""; }).join("")}</div>
+        ${slot ? `<p class="call-note">${role() === "solo" ? "The line is bad. You can ask two questions in all." : "The line is bad. You get one question, your partner gets one. Agree who asks what."}</p>
+          <div class="qs">${call.questions.filter((q) => !taken.has(q.id)).map((q) => `<button type="button" class="qbtn" data-q="${q.id}">${esc(q.q)}</button>`).join("")}</div>`
+        : `<p class="call-note">${role() === "solo" ? "The line is dead." : "You've asked yours."}</p>`}`;
+      $(".x-body", el).querySelectorAll("[data-q]").forEach((b) => (b.onclick = () => {
+        const k = mySlot(); if (!k) return;
+        (cur.st.s.call ||= {})[k] = [b.dataset.q, Date.now()]; cur.st.save(); el._call(); callbar();
+      }));
+    };
+    el._call();
+  }
+
+  // --- the night: put what happened in order. The list starts shuffled the same way on both phones.
+  function nightState() {
+    const night = extra("night");
+    let s = cur.st.s.night;
+    if (!s || s.o.length !== night.length) {
+      const mix = (i) => [...`${cur.c.id}:${i}`].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 100003, 7);
+      let o = night.map((_, i) => i).sort((a, b) => mix(a) - mix(b));
+      if (o.every((v, i) => v === i)) o = o.reverse();
+      s = { o, t: 0, done: false };
+    }
+    return s;
+  }
+  const nightOut = () => (cur.st.s.night ? [cur.st.s.night.o, cur.st.s.night.t, cur.st.s.night.done ? 1 : 0] : 0);
+  function nightIn(v) {
+    if (!Array.isArray(v)) return 0;
+    const [o, t, done] = v, have = cur.st.s.night;
+    if (!Array.isArray(o) || o.length > 20 || ![...o].sort((a, b) => a - b).every((x, i) => x === i) || !Number.isFinite(t) || (have && (have.done || (!done && have.t >= t)))) return 0;
+    cur.st.s.night = { o, t, done: !!done };
+    return 1;
+  }
+  function openNight() {
+    const night = extra("night"); if (!night) return;
+    const el = sheet("Reconstruct the night", "");
+    el._night = (note = "") => {
+      const s = nightState();
+      $(".x-body", el).innerHTML = `<p class="acc-kick">Put it in order</p><h2>Reconstruct the night</h2><p class="acc-q">${s.done ? "That's how it went." : "Earliest at the top. The times are in your files."}</p>
+        <ol class="night${s.done ? " done" : ""}">${s.o.map((v, i) => `<li>${s.done ? `<time>${esc(night[v].t)}</time>` : ""}<span>${esc(night[v].text)}</span>${s.done ? "" : `<span class="mv"><button type="button" data-m="${i}" data-d="-1" aria-label="Earlier"${i ? "" : " disabled"}>↑</button><button type="button" data-m="${i}" data-d="1" aria-label="Later"${i < s.o.length - 1 ? "" : " disabled"}>↓</button></span>`}</li>`).join("")}</ol>
+        <p class="acc-msg" aria-live="polite">${esc(note)}</p>${s.done ? "" : `<button type="button" class="btn gold" id="night-check">Check the order</button>`}`;
+      $(".x-body", el).querySelectorAll("[data-m]").forEach((b) => (b.onclick = () => {
+        const i = +b.dataset.m, j = i + +b.dataset.d, o = [...s.o];
+        [o[i], o[j]] = [o[j], o[i]];
+        cur.st.s.night = { o, t: Date.now(), done: false }; cur.st.save(); el._night();
+        $(`[data-m="${j}"][data-d="${b.dataset.d}"]:not(:disabled)`, el)?.focus();
+      }));
+      const check = $("#night-check", el);
+      if (check) check.onclick = () => {
+        const right = s.o.filter((v, i) => v === i).length, done = right === s.o.length;
+        cur.st.s.night = { o: s.o, t: Date.now(), done }; cur.st.save();
+        el._night(done ? "Every one in place." : `${right} of ${s.o.length} are in the right place.`);
+        if (done) navigator.vibrate?.(120);
+      };
+    };
+    el._night();
+  }
+
+  // --- how it happened: step by step, and whether you put each clue to use
+  function usedClue(title) {
+    const s = cur.st.s, ref = "d:" + title, id = cur.docs.find((d) => d.title === title)?.id;
+    return s.board.links.some((k) => k.split("|").includes(ref)) || !!s.board.pins[ref] || Object.values(s.theory || {}).some(([d]) => d === id)
+      || Object.values(s.talk).some((T) => T.log.some((m) => m.t === "p" && m.text === title));
+  }
+  function openScene() {
+    const scene = extra("scene"); if (!scene) return;
+    const el = sheet("How it happened", "");
+    let n = 1;
+    const draw = () => {
+      const end = n >= scene.length, used = scene.filter((x) => usedClue(x.clue)).length;
+      $(".x-body", el).innerHTML = `<p class="acc-kick">The case, replayed</p><h2>How it happened</h2>
+        <ol class="scene">${scene.slice(0, n).map((x) => { const got = usedClue(x.clue); return `<li><time>${esc(x.t)}</time><p>${esc(x.text)}</p><span class="clue ${got ? "got" : "missed"}">${got ? "You used" : "Slipped past you"}: ${esc(x.clue)}</span></li>`; }).join("")}</ol>
+        ${end ? `<p class="acc-msg ok">You put ${used} of ${scene.length} of these to use.</p>` : `<button type="button" class="btn gold" id="scene-next">Next</button>`}`;
+      const next = $("#scene-next", el);
+      if (next) { next.onclick = () => { n++; draw(); }; next.focus(); next.scrollIntoView({ block: "nearest" }); }
+      else $(".scene li:last-child", el).scrollIntoView({ block: "nearest" });
+    };
+    draw();
+  }
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("#call-open, #night-open, #see-how"); if (!b || !cur) return;
+    if (b.id === "night-open") return openNight();
+    if (b.id === "see-how") return openScene();
+    openCall(); liveSay(0, { q: "~call" }); // your partner is pulled into the call too
+  });
+  addEventListener("hashchange", () => closeSheet());
 
   function openAccuse(i) {
     const { c, st } = cur;
@@ -1146,7 +1286,7 @@
     const r = Object.keys(st.s.cleared).filter((i) => st.s.cleared[i]);
     const t = Object.fromEntries(Object.entries(st.s.typed || {}).filter(([i]) => st.s.keys[i]));
     const h = c.objectives.map((_, i) => hintCount(i)), a = [...(st.s.accused || [])].sort();
-    const json = JSON.stringify({ v: 1, c: c.id, o, q, m, x, l, r, t, h, a, e: eventsOut(), th: theoryOut(), tn, vd: st.s.verdict || 0, w: wallOut(), n: notesOut() }).replace(/[\u0080-\uffff]/g, (ch) => "\\u" + ch.charCodeAt(0).toString(16).padStart(4, "0"));
+    const json = JSON.stringify({ v: 1, c: c.id, o, q, m, x, l, r, t, h, a, e: eventsOut(), th: theoryOut(), tn, cl: callOut(), ng: nightOut(), vd: st.s.verdict || 0, w: wallOut(), n: notesOut() }).replace(/[\u0080-\uffff]/g, (ch) => "\\u" + ch.charCodeAt(0).toString(16).padStart(4, "0"));
     return "DD1." + toB64u(json);
   }
   function parseCode(raw) {
@@ -1158,7 +1298,7 @@
     return d;
   }
   async function mergeCode(raw) {
-    const d = parseCode(raw), { c, st } = cur, got = { o: 0, q: 0, x: 0, l: 0, w: 0, th: 0, n: [] };
+    const d = parseCode(raw), { c, st } = cur, got = { o: 0, q: 0, x: 0, l: 0, w: 0, th: 0, cl: 0, ng: 0, n: [] };
     for (let i = 0; i < c.objectives.length; i++) {
       const v = d.o[i]; if (!v) break;
       if (st.s.keys[i]) continue;
@@ -1186,7 +1326,7 @@
       st.s.board.links.push(k); pin(l.a); pin(l.b); got.l++;
     }
     got.w = wallIn(d.w); got.n = notesIn(d.n); eventsIn(d.e);
-    got.th = theoryIn(d.th); if ((d.vd === 2 || d.vd === 3) && !st.s.verdict) st.s.verdict = d.vd;
+    got.th = theoryIn(d.th); got.cl = callIn(d.cl); got.ng = nightIn(d.ng); if ((d.vd === 2 || d.vd === 3) && !st.s.verdict) st.s.verdict = d.vd;
     for (const i of d.r || []) st.s.cleared[i] = true;
     (d.h || []).forEach((n, i) => { if (n > (+st.s.teamHints?.[i] || 0)) (st.s.teamHints ||= {})[i] = Math.min(3, +n); });
     if (d.a?.length) st.s.accused = [...new Set([...(st.s.accused || []), ...d.a])];
@@ -1447,6 +1587,8 @@
       got.n.forEach((id) => (noteTold[id.replace(/^-/, "")] = Date.now()));
       if (fresh.length) news.push("left a note on a file");
       if (got.w) board.refresh?.();
+      if (got.cl) { $("#extra")?._call?.(); callbar(); if (!$("#extra")) news.push("asked a question on the phone"); }
+      if (got.ng) $("#extra")?._night?.();
       if (got.th) {
         $("#accuse")?._theory();
         if (!$("#accuse") && !(Date.now() - (noteTold.theory || 0) < 60e3)) news.push("worked on the theory board");
@@ -1540,6 +1682,10 @@
   // players/UID/say = { c, si, q | x+d | d+k, n }  what was just asked or slid across the table
   const liveSay = (si, what) => { if (live && fb && cur) fb.D.update(roomRef(`/players/${fb.uid}`), { say: { c: cur.c.id, si: +si, ...what, n: Date.now() } }).catch(() => {}); };
   async function hearSay(m, p) {
+    if (m.q === "~call") {
+      if (cur && cur.c.id === m.c && !$("#accuse") && !$("#extra") && extra("call")) openCall();
+      return;
+    }
     if (!cur || cur.c.id !== m.c || !isSuspect(m.si)) return; // the progress code brings it later
     const si = m.si, by = p.role === "A" || p.role === "B" ? p.role : undefined, T = talkState(si), before = T.log.length;
     const it = cur.talks[si].find((x) => x.id === (m.q || m.x));

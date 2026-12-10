@@ -96,6 +96,21 @@
     const put = (slot, name) => { const x = $(`.theory select[data-slot="${slot}"]`); x.value = [...x.options].find((o) => o.textContent.startsWith(name)).value; x.dispatchEvent(new Event("change")); };
     const theory = (m, e, o) => { put("motive", m); put("means", e); put("opportunity", o); };
     const accuse = async () => { $(".acc-go").click(); await until(() => /won't hold|evidence holds/.test($(".acc-msg")?.textContent || "")); return $(".acc-msg").textContent; };
+    // ---- the phone call and the night, before accusing
+    $(".acc-x").click(); await wait();
+    ok("the phone rings after the first objective", /Wanda Witness/.test($("#call-open")?.textContent || ""));
+    $("#call-open").click(); await wait();
+    $('[data-q="a"]').click(); await wait();
+    if ($('[data-q="b"]')) { $('[data-q="b"]').click(); await wait(); }
+    ok("a solo player gets two questions, then the line is dead", /A thud/.test($(".call-lines").textContent) && /Nobody\./.test($(".call-lines").textContent) && !$("[data-q]") && !/Late/.test($(".call-lines").textContent));
+    $("#extra .acc-x").click(); await go("objectives");
+    $("#night-open").click(); await wait();
+    const texts = () => $$(".night li > span:first-of-type").map((x) => x.textContent), want = ["First thing", "Second thing", "Third thing", "Fourth thing"];
+    ok("the night starts shuffled, without times", texts().join() !== want.join() && !$(".night time"));
+    $("#night-check").click(); await wait(); ok("a wrong order says how many fit", /of 4 are in the right place/.test($("#extra .acc-msg").textContent));
+    for (let to = 0; to < 4; to++) while (texts().indexOf(want[to]) > to) { $(`[data-m="${texts().indexOf(want[to])}"][data-d="-1"]`).click(); await wait(60); }
+    $("#night-check").click(); await wait(); ok("the right order shows the times", $$(".night time").length === 4);
+    $("#extra .acc-x").click(); await go("objectives"); $(".acc-open").click(); await wait();
     pick(0); ok("a suspect without a theory can't be accused", $(".acc-go").disabled && !$(".typeit") && $$(".theory select").length === 3);
     theory("First Report", "Confession", "First Report"); const wrongFile = await accuse();
     ok("one part of three isn't enough", /won't hold/.test(wrongFile));
@@ -115,6 +130,9 @@
       await go("talk/1"); TEST_PARTNER(room, { s: "talk:1" }); await wait();
       ok("two in one interview says so", /in the room with you/.test($("#whereis")?.textContent || ""));
       const n = $$("#chat > *").length;
+      TEST_PARTNER(room, { say: { c: "test-case", si: 0, q: "~call", n: 4 } }); await wait(900);
+      ok("when my partner picks up the phone, I'm on the call too", /Wanda Witness/.test($("#extra")?.textContent || ""));
+      $("#extra .acc-x").click(); await wait();
       await go("talk/0");
       ok("a suspect can be approached two ways", $$(".cop-btn").length === 2);
       $('.cop-btn[data-tone="hard"]').click(); await wait(1400);
@@ -196,6 +214,9 @@
     let shared; Object.defineProperty(navigator, "share", { configurable: true, value: async (d) => { shared = d; } });
     $("#share-result").click(); await wait();
     const how = $(".howwe")?.textContent || "";
+    $("#see-how").click(); await wait(); $("#scene-next").click(); await wait();
+    ok("the replay shows what you used and what you missed", $(".clue.got") && $(".clue.missed") && /1 of 2/.test($("#extra .acc-msg").textContent));
+    $("#extra .acc-x").click(); await wait();
     ok("closing shows how it went", /How (you|we) did/.test(how) && /Case closed/.test(how) && /solved objective 1/.test(how) && how.indexOf("file was opened") < how.indexOf("solved objective"));
     if (innerWidth <= 620) ok("with what your partner did in it", /Det\. B broke/.test(how));
     ok("the memo is dated in the story’s year", /2024/.test($(".memo-meta")?.textContent || ""));

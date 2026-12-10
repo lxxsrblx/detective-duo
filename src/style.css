@@ -1423,3 +1423,28 @@ body:has(#reader:not([hidden])) .toast{bottom:5.2rem}
 .cop-row .btn{min-height:2.75rem;justify-content:center}
 .chat.transcript .msg.offrec{margin:.9rem 0 .3rem;padding:.8rem .7rem .55rem;border:2px dashed #6f624c;border-radius:3px;position:relative;text-indent:0}
 .chat.transcript .msg.offrec .tag{position:absolute;top:-.65rem;left:.8rem;padding:0 .4rem;background:var(--paper);color:#6f624c;font:700 .62rem var(--mono);letter-spacing:.14em;text-transform:uppercase}
+
+/* the phone call, the night in order, how it happened */
+.callbar:empty{display:none}
+.callbtn{display:block;width:100%;margin:.8rem 0;padding:.8rem 1rem;text-align:left;background:#2a1d14;border:1px solid var(--gold);border-radius:4px;color:var(--ink);font:inherit;cursor:pointer}
+.callbtn b{display:block;font:700 .74rem var(--mono);letter-spacing:.16em;text-transform:uppercase;color:var(--gold)}
+.callbtn span{font:.85rem var(--mono)}
+.callbtn.ringing{animation:ring 1.6s ease-in-out infinite}
+@keyframes ring{0%,60%,100%{transform:none}10%,30%,50%{transform:rotate(-1deg)}20%,40%{transform:rotate(1deg)}}
+@media (prefers-reduced-motion:reduce){.callbtn.ringing{animation:none}}
+.extra .acc-box{max-width:34rem}
+.extra .qs{margin-top:.6rem}
+.call-lines{text-align:left;background:#efe6d2;color:var(--ink2);padding:.8rem 1rem;border-radius:3px;font:.95rem/1.5 var(--type)}
+.call-lines p{margin:0 0 .6rem}.call-lines p:last-child{margin:0}.call-lines .me{color:#7a3028}
+.call-note{font:.8rem var(--mono);color:#cdbf9f}
+.night,.scene{list-style:none;margin:.8rem 0;padding:0;text-align:left}
+.night li,.scene li{margin-bottom:.45rem;padding:.6rem .7rem;background:#efe6d2;color:var(--ink2);border-radius:3px;font:.9rem/1.4 var(--type)}
+.night li{display:flex;align-items:center;gap:.6rem}
+.night li>span:first-of-type{flex:1}
+.night time,.scene time{font:700 .8rem var(--mono);color:#7a3028;flex:none}
+.night .mv{display:flex;gap:.3rem}
+.night .mv button{width:2.5rem;height:2.5rem;border:1px solid #6f624c;border-radius:3px;background:none;color:inherit;font-size:1.1rem;cursor:pointer}
+.night .mv button:disabled{opacity:.25}
+.scene p{margin:.2rem 0 .4rem}
+.clue{display:inline-block;padding:.1rem .45rem;border:1px solid currentColor;border-radius:2px;font:.72rem var(--mono)}
+.clue.got{color:#2e6b34}.clue.missed{color:#a3322a}

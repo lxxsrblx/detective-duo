@@ -6,6 +6,10 @@ export default {
   facts: [{ k: "Victim", v: "A dummy" }],
   briefing: "<p>A dummy was found.</p>",
   epilogue: "<p>It was the butler.</p>",
+  call: { after: 1, who: "Wanda Witness", role: "Neighbour", open: "Quickly now.", questions: [
+    { id: "a", q: "What did you hear?", a: "A thud." }, { id: "b", q: "Who was there?", a: "Nobody." }, { id: "c", q: "What time?", a: "Late." }] },
+  night: [{ t: "1:00", text: "First thing" }, { t: "2:00", text: "Second thing" }, { t: "3:00", text: "Third thing" }, { t: "4:00", text: "Fourth thing" }],
+  scene: [{ t: "1:00", text: "It began.", clue: "Confession" }, { t: "2:00", text: "It ended.", clue: "A File Never Touched" }],
   objectives: [
     { q: "What is the password?", placeholder: "one word", hint: "It is the first Greek letter.", answers: ["alpha"], message: "Yes." },
     { q: "Who killed the dummy?", placeholder: "name", hint: "Read the confession.", answers: ["Basil Butler", "Butler"], theory: { motive: ["Second Report"], means: ["Confession"], opportunity: ["Photo: The Hall"] }, message: "Solved." },
@@ -16,6 +20,7 @@ export default {
     { title: "Photo: The Hall", kind: "photo", meta: "Test desk", body: `<img class="print" src="assets/img/ph-hall.webp" alt="A hall">` },
     ...Array.from({ length: 10 }, (_, i) => doc(`Filler File Number ${i + 1}`)),
     doc("Confession", { stage: 1 }),
+    doc("A File Never Touched", { stage: 1 }),
   ],
   suspects: [
     { name: "Basil Butler", cop: { opens: "soft", soft: "That is kind.", hard: "How rude.", extra: "Between us, mind the soup." }, role: "Butler", note: "Polite.", intro: "He waits.", deflect: ["I could not say."], talk: [{ id: "where", q: "Where were you?", a: "Polishing." }] },

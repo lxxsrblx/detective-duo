@@ -56,6 +56,11 @@ export async function buildCase(src, old) {
     fail(`bad ref "${ref}"`);
   };
 
+  // ---- extras: a phone call after objective `after`, the night to put in order, the replay after closing
+  if (src.call && !(src.call.after >= 1 && src.call.after < n && src.call.questions?.length > 2)) fail("call needs `after` and at least 3 questions");
+  if (src.night && src.night.length < 4) fail("night needs at least 4 events");
+  for (const x of src.scene || []) if (!stageOf.has(x.clue)) fail(`scene refers to unknown doc "${x.clue}"`);
+
   // ---- talk items: split by stage, hash the proofs
   const talk0 = src.suspects.map(() => []);
   const talkStaged = Array.from({ length: n + 1 }, () => []);
@@ -112,7 +117,8 @@ export async function buildCase(src, old) {
       }
     }
     out.objectives.push({ q: o.q, placeholder: o.placeholder, hint: o.hint, theory, salt: b64(salt), wraps });
-    const payload = { msg: o.message || "", docs: src.docs.filter((d) => d.stage === i + 1), talks: talkStaged[i + 1], links: linksStaged[i + 1], epilogue: i === n - 1 ? src.epilogue : undefined };
+    const payload = { msg: o.message || "", docs: src.docs.filter((d) => d.stage === i + 1), talks: talkStaged[i + 1], links: linksStaged[i + 1], epilogue: i === n - 1 ? src.epilogue : undefined,
+      call: src.call?.after === i + 1 ? src.call : undefined, night: i === n - 2 ? src.night : undefined, scene: i === n - 1 ? src.scene : undefined };
     const stageKey = await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt"]);
     out.stages.push(await seal(stageKey, enc.encode(JSON.stringify(payload))));
   }
