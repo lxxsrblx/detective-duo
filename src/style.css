@@ -1465,3 +1465,8 @@ body:has(#reader:not([hidden])) .toast{bottom:5.2rem}
 .callbar .callbtn{margin:0}
 .callbar:not(:empty)+#pane{padding-top:1rem}
 .callbar:not(:empty)+#pane>:first-child,.callbar:not(:empty)+#pane>.dossier:first-child{margin-top:0}
+
+/* the tell: body language, for whoever was watching */
+.chat.transcript .narr.tell{margin:.2rem 0 .5rem;padding:.4rem .6rem;border-left:3px solid #b3261e;background:#b3261e12;text-align:left;font-style:italic;text-indent:0}
+.chat.transcript .narr.tell b{display:block;font:700 .6rem var(--mono);letter-spacing:.14em;text-transform:uppercase;color:#b3261e}
+.watch{margin:0 0 .5rem;font:.76rem var(--mono);opacity:.75}

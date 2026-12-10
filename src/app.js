@@ -479,6 +479,8 @@
   function hear(si, it, by) {
     if (talkState(+si).asked[it.id]) return false;
     const T = openTalk(si); T.asked[it.id] = true; T.log.push({ t: "q", text: it.q, by }, { t: "a", text: it.a });
+    // the one who didn't ask is the one who was watching
+    if (it.tell && (role() === "solo" || (by && by !== role()))) T.log.push({ t: "tell", text: it.tell, solo: role() === "solo" });
     return true;
   }
   function hearMiss(si, doc, k, by) {
@@ -556,6 +558,7 @@
     const det = (m) => (m.by ? `DET ${m.by}` : DET);
     const spk = (who) => `<b class="spk">${who}:</b> `;
     const bubble = (m) => {
+      if (m.t === "tell") return `<p class="narr tell"><b>${m.solo ? "You notice" : "Only you noticed"}</b> ${esc(m.text)}</p>`;
       if (m.t === "n") return `<p class="narr">[${esc(m.text)}]</p>`;
       if (m.t === "q") return `<div class="msg me">${spk(det(m))}${esc(m.text)}</div>`;
       if (m.t === "p") return `<div class="msg me ev">${spk(det(m))}<span class="exh">${icon("clip")} Presents exhibit: <b>${esc(m.text)}</b></span></div>`;
@@ -571,6 +574,7 @@
       <div class="ask">
         ${approach ? `<div class="cop"><h4>${approach[1] ? "A second go" : "Your approach"} <small>${approach[1] ? "Something has changed. Try them again." : role() === "solo" ? "Read the room." : "One each. Try different ones."}</small></h4><div class="cop-row">${Object.entries(TONES).map(([k, [label]]) => `<button type="button" class="btn cop-btn" data-tone="${k}">${label}</button>`).join("")}</div></div>` : ""}
         <h4>Ask about…</h4>
+        ${role() === "solo" ? "" : `<p class="watch">When your partner asks, watch them. Only you will see how they take it.</p>`}
         <div class="qs">${qs.length ? qs.map((it) => `<button class="qbtn" data-id="${it.id}">${esc(it.q)}</button>`).join("") : '<p class="meta">Nothing new to ask yet. Solve more objectives, or present evidence.</p>'}</div>
         <button class="btn present" id="present">${icon("clip")} Present evidence</button>
       </div>`;
@@ -596,7 +600,9 @@
       const by = role() === "solo" ? undefined : role();
       liveSay(si, { q: it.id });
       T.log.push({ t: "q", text: it.q, by }); chat.insertAdjacentHTML("beforeend", bubble({ t: "q", text: it.q, by })); bottom();
-      await type(); T.log.push({ t: "a", text: it.a }); st.save(); busy = false; again();
+      await type(); T.log.push({ t: "a", text: it.a });
+      if (it.tell && role() === "solo") T.log.push({ t: "tell", text: it.tell, solo: true });
+      st.save(); busy = false; again();
     };
     $("#present").onclick = () => { if (!busy) openPicker(async (title) => {
       lock(true);

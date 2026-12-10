@@ -90,6 +90,9 @@ export async function buildCase(src, old) {
       ids.add(it.id);
       const stage = it.stage || 0;
       const out = { id: it.id, q: it.q, a: it.a };
+      // tells: the body language that goes with each answer, in the order of `talk`
+      const tells = src.more?.[s.name]?.tells;
+      if (tells) { if (tells.length !== s.talk.length) fail(`${s.name}: ${tells.length} tells for ${s.talk.length} questions`); out.tell = tells[s.talk.indexOf(it)]; }
       if (it.needs) { if (!(s.talk || []).some((x) => x.id === it.needs)) fail(`${s.name}/${it.id}: needs unknown "${it.needs}"`); out.needs = it.needs; }
       if (it.lie) {
         for (const t of it.lie.proof) if (!stageOf.has(t)) fail(`${s.name}/${it.id}: unknown proof doc "${t}"`);

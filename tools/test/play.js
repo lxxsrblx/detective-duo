@@ -148,6 +148,7 @@
       ok("their question appears while the suspect is still answering", /DET B/.test($("#chat").textContent) && $("#chat .typing") && !/Soup/.test($("#chat").textContent));
       await wait(1400);
       ok("then the answer", /Soup/.test($("#chat").textContent) && !$("#chat .typing") && $$("#chat > *").length > n);
+      ok("and I get the tell, because they asked", /Only you noticed/.test($("#chat .tell")?.textContent || "") && /drops the ladle/.test($("#chat .tell").textContent) && $(".watch"));
       $(".qbtn")?.click(); await wait(200);
       // ---- the shared wall
       await go("board"); await wait(600);

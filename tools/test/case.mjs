@@ -22,7 +22,7 @@ export default {
     doc("Confession", { stage: 1 }),
     doc("A File Never Touched", { stage: 1 }),
   ],
-  more: { "Basil Butler": { about: ["A picture.", "A column.", "A note.", "A word."], files: { "First Report": "That report again." },
+  more: { "Connie Cook": { tells: ["She drops the ladle."] }, "Basil Butler": { about: ["A picture.", "A column.", "A note.", "A word."], tells: ["His collar is tight."], files: { "First Report": "That report again." },
     round2: { opens: "hard", soft: "Still kind.", hard: "Very well, sharply then.", extra: "Between us, count the spoons." } } },
   suspects: [
     { name: "Basil Butler", cop: { opens: "soft", soft: "That is kind.", hard: "How rude.", extra: "Between us, mind the soup." }, role: "Butler", note: "Polite.", intro: "He waits.", deflect: ["I could not say."], talk: [{ id: "where", q: "Where were you?", a: "Polishing." }] },
