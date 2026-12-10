@@ -137,7 +137,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   for (const f of files) {
     const src = (await import(pathToFileURL(path.join(srcDir, f)).href)).default;
     const published = await readFile(path.join(root, "cases", `${src.id}.js`), "utf8").catch(() => "");
-    const out = await buildCase(src, published && JSON.parse(published.slice(published.indexOf(".push(") + 6, published.lastIndexOf(");"))));
+    const out = await buildCase(src, published ? JSON.parse(published.slice(published.indexOf(".push(") + 6, published.lastIndexOf(");"))) : undefined);
     await writeFile(path.join(root, "cases", `${src.id}.js`), `(window.CASES=window.CASES||[]).push(${JSON.stringify(out)});\n`);
     built.push({ id: src.id, order: src.order ?? 99 });
     console.log(`built ${src.id}: ${src.objectives.length} objectives, ${src.docs.length} docs`);
