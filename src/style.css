@@ -1448,3 +1448,4 @@ body:has(#reader:not([hidden])) .toast{bottom:5.2rem}
 .scene p{margin:.2rem 0 .4rem}
 .clue{display:inline-block;padding:.1rem .45rem;border:1px solid currentColor;border-radius:2px;font:.72rem var(--mono)}
 .clue.got{color:#2e6b34}.clue.missed{color:#a3322a}
+.extra .caller{display:block;width:6.5rem;aspect-ratio:3/4;object-fit:cover;margin:0 auto .6rem;border:4px solid #efe6d2;transform:rotate(-1.5deg)}

@@ -981,7 +981,7 @@
     el._call = () => {
       const asked = Object.entries(cur.st.s.call || {}).sort((a, b) => a[1][1] - b[1][1]), slot = mySlot(), taken = new Set(asked.map(([, [id]]) => id));
       const sur = esc(call.who.split(/\s+/).pop().toUpperCase());
-      $(".x-body", el).innerHTML = `<p class="acc-kick">On the line</p><h2>${esc(call.who)}</h2><p class="acc-q">${esc(call.role)}</p>
+      $(".x-body", el).innerHTML = `${call.photo ? `<img class="caller" src="${esc(call.photo)}" alt="">` : ""}<p class="acc-kick">On the line</p><h2>${esc(call.who)}</h2><p class="acc-q">${esc(call.role)}</p>
         <div class="call-lines"><p><b>${sur}:</b> ${esc(call.open)}</p>${asked.map(([k, [id]]) => { const q = call.questions.find((x) => x.id === id); return q ? `<p class="me"><b>${k[0] === "S" ? "DET" : `DET ${k}`}:</b> ${esc(q.q)}</p><p><b>${sur}:</b> ${esc(q.a)}</p>` : ""; }).join("")}</div>
         ${slot ? `<p class="call-note">${role() === "solo" ? "The line is bad. You can ask two questions in all." : "The line is bad. You get one question, your partner gets one. Agree who asks what."}</p>
           <div class="qs">${call.questions.filter((q) => !taken.has(q.id)).map((q) => `<button type="button" class="qbtn" data-q="${q.id}">${esc(q.q)}</button>`).join("")}</div>`
