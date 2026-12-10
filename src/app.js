@@ -493,20 +493,34 @@
     return true;
   }
   // good cop, bad cop: each detective gets one approach per suspect, and the right one gets something off the record
-  const TONES = { soft: ["Go easy", "Take your time. Nobody here is in a hurry."], hard: ["Press hard", "Cut the act. We've read the file."] };
+  // what the detective says: a different line for each suspect and detective, the same one on both phones
+  const TONES = {
+    soft: ["Go easy", ["Take your time. Nobody here is in a hurry.", "We're not here to trip you up. Tell it how you remember it.", "It's been a long while. Start wherever you like.", "That must have been a hard night. How are you holding up?", "Off the top of your head is fine. We're only listening.", "You look like someone who's been waiting to be asked properly."]],
+    hard: ["Press hard", ["Cut the act. We've read the file.", "Somebody in this story is lying, and you're high on the list.", "We've got all night, and you're running out of versions.", "Don't give us the polite one. Give us what happened.", "You can tell us now, or we can read it out for you.", "Funny how your memory fails right where it matters."]]
+  };
+  const toneLine = (si, tone, who) => TONES[tone][1][(+si + (who === "B" ? 3 : 0)) % TONES[tone][1].length];
   function hearTone(si, tone, by) {
     const S = isSuspect(si) && cur.c.suspects[si], who = by || "S";
     if (!S?.cop || !Object.hasOwn(TONES, tone) || !/^[ABS]$/.test(who) || talkState(+si).tones?.[who]) return false;
     const T = openTalk(si), opens = tone === S.cop.opens && !Object.values(T.tones || {}).includes(tone);
     (T.tones ||= {})[who] = tone;
-    T.log.push({ t: "q", text: TONES[tone][1], by }, { t: "a", text: S.cop[tone] });
+    T.log.push({ t: "q", text: toneLine(si, tone, who), by }, { t: "a", text: S.cop[tone] });
     if (opens) T.log.push({ t: "o", text: S.cop.extra });
     return true;
   }
   // what a suspect does with a file that breaks nothing: -1 already conceded, -2 nothing asked yet, else which brush-off
-  const missLine = (si, k) => k === -1 ? { t: "a", text: "You've already made that point." }
-    : k === -2 ? { t: "n", text: "They glance at it, unbothered. You haven't asked them anything yet that it contradicts. Try a few questions first." }
+  const CONCEDED = ["You've already made that point.", "Yes, you got me on that one. Move along.", "We've been over that. I gave you your answer."];
+  const UNASKED = ["They glance at it, unbothered. You haven't asked them anything yet that it contradicts. Try a few questions first.", "They shrug. Nothing they've told you so far clashes with it. Get them talking first.", "It doesn't land. Ask them more, then see what they've said that this breaks."];
+  const nthOf = (list, si) => list[(+si + Object.keys(talkState(+si).miss || {}).length) % list.length];
+  const missLine = (si, k) => k === -1 ? { t: "a", text: nthOf(CONCEDED, si) }
+    : k === -2 ? { t: "n", text: nthOf(UNASKED, si) }
     : { t: "a", text: (cur.c.suspects[si].deflect || [])[k] || "That means nothing to me." };
+  function freshDeflect(n, T) {
+    const used = Array(n).fill(0);
+    Object.values(T.miss || {}).forEach((k) => { if (k >= 0 && k < n) used[k]++; });
+    const least = Math.min(...used), pool = used.flatMap((u, k) => (u === least ? [k] : []));
+    return pool[Math.floor(Math.random() * pool.length)];
+  }
   let busy = false, freshCrack = false, talkSi = -1;
   function talkView(p, si, hold = 0) {
     talkSi = +si;
@@ -575,7 +589,7 @@
       else {
         const k = lies.some((it) => T.cracked[it.id] && it.lie.proof.includes(h)) ? -1
           : lies.some((it) => !T.asked[it.id] && it.lie.proof.includes(h)) ? -2
-          : Math.floor(Math.random() * (S.deflect?.length || 1));
+          : freshDeflect(S.deflect?.length || 1, T);
         T.log.push(missLine(si, k));
         const doc = cur.docs.find((d) => d.title === title);
         if (doc) { (T.miss ||= {})[doc.id] = k; liveSay(si, { d: doc.id, k }); }
