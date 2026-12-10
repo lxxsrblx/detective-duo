@@ -1527,3 +1527,14 @@ body:has(#reader:not([hidden])) .toast{bottom:5.2rem}
 .mytl li{padding:.2rem 0}.mytl time{color:var(--gold);margin-right:.4rem}
 .mytl-none{margin-top:1rem;font:.76rem var(--mono);opacity:.7}
 .tip.top{top:.6rem;bottom:auto!important;left:.6rem;transform:none;width:min(26rem,calc(100vw - 4.6rem))}
+
+/* put it to someone else */
+.quote-btn{display:block;margin:.35rem 0 0 auto;padding:.15rem .5rem;border:1px dashed #8a7a5c;border-radius:2px;background:none;color:#6b5a3a;font:700 .62rem var(--mono);letter-spacing:.08em;text-transform:uppercase;text-indent:0;cursor:pointer}
+.quote-btn:hover{border-style:solid;color:#7a3028}
+.qto{display:grid;grid-template-columns:repeat(auto-fill,minmax(9rem,1fr));gap:.6rem;margin-top:.8rem}
+.qto-b{display:grid;justify-items:center;gap:.25rem;padding:.6rem;background:#efe6d2;color:var(--ink2);border:2px solid transparent;border-radius:3px;cursor:pointer;font:inherit}
+.qto-b:hover:not(:disabled){border-color:var(--gold)}
+.qto-b:disabled{opacity:.45;cursor:default}
+.qto-b img{width:4.5rem;aspect-ratio:3/4;object-fit:cover}
+.qto-b b{font:700 .82rem var(--type)}.qto-b small{font:.66rem var(--mono);color:#6b5a3a;text-align:center}
+.chat.transcript .msg .quote-btn{grid-column:2;justify-self:start;width:auto;margin:.3rem 0 .2rem;white-space:nowrap}

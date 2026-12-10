@@ -87,6 +87,21 @@ export async function buildCase(src, old) {
     labAt[Math.max(1, stageOf.get(t.doc))].push({ id: t.id, doc: t.doc, test: t.test, result: t.result });
   }
 
+  // ---- quotes: what one suspect said, put to another. `crack: true` quotes their broken lie instead of their answer;
+  // `breaks` names a lie of the one confronted that this quote breaks. A quote arrives with the later of the two.
+  const talkOf = (name, id) => src.suspects[suspectIdx.get(name)]?.talk?.find((t) => t.id === id);
+  const quotes0 = [], quotesAt = Array.from({ length: n + 1 }, () => []);
+  for (const q of src.quotes || []) {
+    const from = talkOf(q.from, q.id), to = suspectIdx.get(q.to);
+    if (!from || to === undefined || !q.text) fail(`quote ${q.from}/${q.id} -> ${q.to}: unknown suspect or question`);
+    if (q.crack && !from.lie) fail(`quote ${q.from}/${q.id}: crack, but that answer isn't a lie`);
+    const lie = q.breaks && talkOf(q.to, q.breaks);
+    if (q.breaks && !lie?.lie) fail(`quote ${q.from}/${q.id} -> ${q.to}: breaks "${q.breaks}", which isn't a lie`);
+    const stage = Math.max(from.stage || 0, lie?.stage || 0);
+    const out = { f: suspectIdx.get(q.from), id: q.id, c: q.crack ? 1 : undefined, t: to, text: q.text, b: q.breaks };
+    (stage ? quotesAt[stage] : quotes0).push(out);
+  }
+
   // ---- talk items: split by stage, hash the proofs
   const talk0 = src.suspects.map(() => []);
   const talkStaged = Array.from({ length: n + 1 }, () => []);
@@ -122,7 +137,7 @@ export async function buildCase(src, old) {
     id: src.id, title: src.title, tagline: src.tagline, difficulty: src.difficulty, caseNo: src.caseNo, cover: src.cover, victimPhoto: src.victimPhoto, facts: src.facts || [],
     briefing: src.briefing,
     suspects: src.suspects.map((s, i) => ({ name: s.name, photo: s.photo, role: s.role, note: s.note, intro: s.intro, deflect: s.deflect, about: about[i], files: files0[i], cop: s.cop, talk: talk0[i] })),
-    links0, docs0: src.docs.filter((d) => !d.stage),
+    links0, quotes0, docs0: src.docs.filter((d) => !d.stage),
     objectives: [], stages: [],
   };
   for (let i = 0; i < n; i++) {
@@ -147,7 +162,7 @@ export async function buildCase(src, old) {
     }
     out.objectives.push({ q: o.q, placeholder: o.placeholder, hint: o.hint, theory, salt: b64(salt), wraps });
     const payload = { msg: o.message || "", docs: src.docs.filter((d) => d.stage === i + 1), talks: talkStaged[i + 1], links: linksStaged[i + 1], epilogue: i === n - 1 ? src.epilogue : undefined,
-      lab: labAt[i + 1], reacts: reacts[i + 1], rounds: i === 0 ? rounds : undefined,
+      lab: labAt[i + 1], quotes: quotesAt[i + 1], reacts: reacts[i + 1], rounds: i === 0 ? rounds : undefined,
       call: src.call?.after === i + 1 ? src.call : undefined, night: i === n - 2 ? src.night : undefined, scene: i === n - 1 ? src.scene : undefined };
     const stageKey = await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt"]);
     out.stages.push(await seal(stageKey, enc.encode(JSON.stringify(payload))));

@@ -69,6 +69,7 @@
     cur.reacts = c.suspects.map((s) => ({ ...s.files }));
     cur.round2 = [];
     cur.lab = payloads.flatMap((p) => p.lab || []);
+    cur.quotes = [...(c.quotes0 || []), ...payloads.flatMap((p) => p.quotes || [])];
     payloads.forEach((p) => { (p.reacts || []).forEach((r) => (cur.reacts[r.s][r.t] = r.text)); (p.rounds || []).forEach((r) => (cur.round2[r.s] = r)); });
     payloads.forEach((p) => { (p.talks || []).forEach((t) => cur.talks[t.s].push(t)); cur.links.push(...(p.links || [])); });
   }
@@ -498,6 +499,49 @@
     T.cracked[it.id] = true; T.log.push({ t: "c", text: it.lie.crack });
     return true;
   }
+  // ---------- put what one suspect said to another ----------
+  // a quote is "<suspect>:<question>", with "!" on the end when it's their broken lie being quoted
+  const QUOTE_OFF = ["That's their story. It isn't mine.", "They would say that, wouldn't they?", "I can't speak for what other people tell you.", "Ask them how they'd know."];
+  const isQuote = (k) => typeof k === "string" && /^\d{1,2}:[\w-]{1,40}!?$/.test(k) && isSuspect(k.split(":")[0]);
+  function quoteSource(k) {
+    const [si, rest] = k.split(":"), crack = rest.endsWith("!"), id = rest.replace("!", "");
+    const it = cur.talks[+si]?.find((x) => x.id === id);
+    return it && (crack ? it.lie && talkState(+si).cracked[id] : talkState(+si).asked[id]) ? { si: +si, id, crack, it } : null;
+  }
+  // returns "crack:<lie>" when it broke a lie, true when it was said, false when it couldn't be
+  function hearQuote(to, k, by) {
+    if (!isQuote(k) || !isSuspect(String(to))) return false;
+    const src = quoteSource(k), T = openTalk(to);
+    if (!src || src.si === +to || T.quoted?.[k]) return false;
+    const said = src.crack ? src.it.lie.crack : src.it.a, short = said.replace(/^\([^)]*\)\s*/, "").split(/(?<=[.!?])\s/)[0].slice(0, 160);
+    const who = cur.c.suspects[src.si].name.split(/\s+/).pop().replace(/[^\p{L}'-]/gu, "");
+    T.log.push({ t: "q", text: `${who} told us: "${short}"`, by });
+    const q = cur.quotes.find((x) => x.f === src.si && x.id === src.id && !!x.c === src.crack && x.t === +to);
+    if (!q) { T.log.push({ t: "a", text: nthOf(QUOTE_OFF, to) }); (T.quoted ||= {})[k] = 1; return true; }
+    T.log.push({ t: "a", text: q.text });
+    const lie = q.b && cur.talks[+to].find((x) => x.id === q.b);
+    if (lie && !T.cracked[lie.id]) {
+      if (!T.asked[lie.id]) { T.log.push({ t: "n", text: "That lands, but they haven't told you that part of their story yet. Ask them about it, then put this to them again." }); return true; }
+      T.cracked[lie.id] = true; T.log.push({ t: "c", text: lie.lie.crack });
+      (T.quoted ||= {})[k] = 1; return "crack:" + lie.id;
+    }
+    (T.quoted ||= {})[k] = 1; return true;
+  }
+  const quotesOut = () => Object.entries(cur.st.s.talk).flatMap(([si, T]) => Object.keys(T.quoted || {}).map((k) => [+si, k])).sort();
+  function openQuote(k) {
+    const src = quoteSource(k); if (!src) return;
+    const others = cur.c.suspects.map((s, i) => [s, i]).filter(([, i]) => i !== src.si);
+    const el = sheet("Put it to someone", `<p class="acc-kick">Put it to someone</p><h2>Who should hear this?</h2><p class="acc-q">“${esc((src.crack ? src.it.lie.crack : src.it.a).slice(0, 200))}”</p>
+      <div class="qto">${others.map(([s, i]) => `<button type="button" class="qto-b" data-to="${i}"${talkState(i).quoted?.[k] ? " disabled" : ""}>${s.photo ? `<img src="${esc(s.photo)}" alt="">` : ""}<b>${esc(s.name)}</b><small>${talkState(i).quoted?.[k] ? "Already heard it" : esc(s.role)}</small></button>`).join("")}</div>`);
+    el.querySelectorAll(".qto-b").forEach((b) => (b.onclick = () => {
+      const to = +b.dataset.to, by = role() === "solo" ? undefined : role(), r = hearQuote(to, k, by);
+      if (!r) return;
+      if (String(r).startsWith("crack:")) { record(`x${to}:${r.slice(6)}`); freshCrack = true; flash("Breakthrough! Their story just changed."); }
+      cur.st.save(); liveSay(to, { qt: k }); closeSheet();
+      location.hash = `#/${cur.c.id}/talk/${to}`;
+    }));
+  }
+
   // good cop, bad cop: each detective gets one approach per suspect, and the right one gets something off the record
   // what the detective says: a different line for each suspect and detective, the same one on both phones
   const TONES = {
@@ -558,14 +602,19 @@
     const DET = role() === "solo" ? "DET" : `DET ${role()}`;
     const det = (m) => (m.by ? `DET ${m.by}` : DET);
     const spk = (who) => `<b class="spk">${who}:</b> `;
+    const quoteBtn = (m) => {
+      if (c.suspects.length < 2) return "";
+      const it = cur.talks[si].find((x) => (m.t === "c" ? x.lie?.crack : x.a) === m.text);
+      return it ? `<button type="button" class="quote-btn" data-k="${si}:${it.id}${m.t === "c" ? "!" : ""}">Put it to…</button>` : "";
+    };
     const bubble = (m) => {
       if (m.t === "tell") return `<p class="narr tell"><b>${m.solo ? "You notice" : "Only you noticed"}</b> ${esc(m.text)}</p>`;
       if (m.t === "n") return `<p class="narr">[${esc(m.text)}]</p>`;
       if (m.t === "q") return `<div class="msg me">${spk(det(m))}${esc(m.text)}</div>`;
       if (m.t === "p") return `<div class="msg me ev">${spk(det(m))}<span class="exh">${icon("clip")} Presents exhibit: <b>${esc(m.text)}</b></span></div>`;
-      if (m.t === "c") return `<div class="msg them crack${m.fresh ? " fresh" : ""}"><span class="tag">Breakthrough</span>${spk(SUR)}${esc(m.text)}</div>`;
+      if (m.t === "c") return `<div class="msg them crack${m.fresh ? " fresh" : ""}"><span class="tag">Breakthrough</span>${spk(SUR)}${esc(m.text)}${quoteBtn(m)}</div>`;
       if (m.t === "o") return `<div class="msg them offrec"><span class="tag">Off the record</span>${spk(SUR)}${esc(m.text)}</div>`;
-      return `<div class="msg them">${spk(SUR)}${esc(m.text)}</div>`;
+      return `<div class="msg them">${spk(SUR)}${esc(m.text)}${quoteBtn(m)}</div>`;
     };
     const qs = askable(si), approach = S.cop ? toneKey(si, role() === "solo" ? "S" : role()) : "";
     p.innerHTML = `<a class="back" href="#/${c.id}/suspects">← All suspects</a>
@@ -594,6 +643,7 @@
       chat.insertAdjacentHTML("beforeend", bubble(T.log[from])); bottom();
       await type(); busy = false; again();
     }));
+    chat.addEventListener("click", (e) => { const b = e.target.closest(".quote-btn"); if (b && !busy) openQuote(b.dataset.k); });
     p.querySelector(".qs").onclick = async (e) => {
       const b = e.target.closest(".qbtn"); if (!b || busy) return;
       const it = cur.talks[si].find((x) => x.id === b.dataset.id);
@@ -1414,7 +1464,7 @@
     const r = Object.keys(st.s.cleared).filter((i) => st.s.cleared[i]);
     const t = Object.fromEntries(Object.entries(st.s.typed || {}).filter(([i]) => st.s.keys[i]));
     const h = c.objectives.map((_, i) => hintCount(i)), a = [...(st.s.accused || [])].sort();
-    const json = JSON.stringify({ v: 1, c: c.id, o, q, m, x, l, r, t, h, a, e: eventsOut(), th: theoryOut(), tn, cl: callOut(), lb: labOut(), ng: nightOut(), vd: st.s.verdict || 0, w: wallOut(), n: notesOut() }).replace(/[\u0080-\uffff]/g, (ch) => "\\u" + ch.charCodeAt(0).toString(16).padStart(4, "0"));
+    const json = JSON.stringify({ v: 1, c: c.id, o, q, m, x, l, r, t, h, a, e: eventsOut(), th: theoryOut(), tn, cl: callOut(), lb: labOut(), qq: quotesOut(), ng: nightOut(), vd: st.s.verdict || 0, w: wallOut(), n: notesOut() }).replace(/[\u0080-\uffff]/g, (ch) => "\\u" + ch.charCodeAt(0).toString(16).padStart(4, "0"));
     return "DD1." + toB64u(json);
   }
   function parseCode(raw) {
@@ -1447,6 +1497,7 @@
       const [si, , it] = itemOf(e);
       if (it && hearCrack(si, it)) got.x++;
     }
+    for (const [to, k] of d.qq || []) if (Number.isInteger(to) && hearQuote(to, k)) got.q++;
     const pin = (ref) => { if (!st.s.board.pins[ref]) st.s.board.pins[ref] = {}; };
     for (const i of d.l || []) {
       const l = cur.links[i]; if (!l) continue;
@@ -1826,7 +1877,7 @@
     const si = m.si, by = p.role === "A" || p.role === "B" ? p.role : undefined, T = talkState(si), before = T.log.length;
     const it = cur.talks[si].find((x) => x.id === (m.q || m.x));
     const tone = typeof m.q === "string" && m.q[0] === "~" ? m.q.slice(1) : "";
-    const added = tone ? hearTone(si, tone.replace("2", ""), (by || "S") + (tone.endsWith("2") ? "2" : ""), by) : m.q ? it && hear(si, it, by) : m.x ? it && hearCrack(si, it, by, m.d) : hearMiss(si, m.d, m.k, by);
+    const added = isQuote(m.qt) ? hearQuote(si, m.qt, by) : tone ? hearTone(si, tone.replace("2", ""), (by || "S") + (tone.endsWith("2") ? "2" : ""), by) : m.q ? it && hear(si, it, by) : m.x ? it && hearCrack(si, it, by, m.d) : hearMiss(si, m.d, m.k, by);
     if (!added) return;
     cur.st.save();
     const watching = () => location.hash.endsWith(`/talk/${si}`) && cur && cur.c.id === m.c;

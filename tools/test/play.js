@@ -102,6 +102,17 @@
     ok("the partner's phone catches up", await until(() => (saved().keys || []).length === 1 && (saved().board?.links || []).length === 1));
     await wait(600); await go("talk/0");
     ok("with the same transcript", $$("#chat > *").length === lines);
+    // ---- put what one suspect said to another
+    await go("talk/1"); $('.qbtn[data-id="kitchen"]').click(); await wait(1500);
+    await go("talk/0"); if ($('.qbtn[data-id="where"]')) { $('.qbtn[data-id="where"]').click(); await wait(1500); }
+    const qb = $$(".quote-btn").find((b) => b.dataset.k === "0:where");
+    ok("a suspect's answer can be put to someone else", !!qb);
+    qb.click(); await wait();
+    ok("you choose who hears it", $$("#extra .qto-b").length === 1);
+    $("#extra .qto-b").click(); await wait(900);
+    ok("their own words, put to another, can break a lie", /talk\/1$/.test(location.hash) && /told us: "Polishing\."/.test($("#chat").textContent) && /pantry with me/.test($("#chat").textContent) && /I stepped out once/.test($("#chat .crack")?.textContent || ""));
+    $$(".quote-btn").find((b) => b.dataset.k === "1:kitchen!").click(); await wait(); $("#extra .qto-b").click(); await wait(900);
+    ok("a broken lie can be quoted too, and a quote nobody wrote a reaction for gets a brush-off", /told us: "I stepped out once\."/.test($("#chat").textContent) && /(their story|would say that|other people tell|how they'd know)/.test($("#chat").textContent));
 
     await go("objectives"); $(".acc-open").click(); await wait();
     const pick = (k) => $(`.acc-sus[data-k="${k}"]`).click();
@@ -171,7 +182,7 @@
       ok("their question appears while the suspect is still answering", /DET B/.test($("#chat").textContent) && $("#chat .typing") && !/Soup/.test($("#chat").textContent));
       await wait(1400);
       ok("then the answer", /Soup/.test($("#chat").textContent) && !$("#chat .typing") && $$("#chat > *").length > n);
-      ok("and I get the tell, because they asked", /Only you noticed/.test($("#chat .tell")?.textContent || "") && /drops the ladle/.test($("#chat .tell").textContent) && $(".watch"));
+      ok("and I get the tell, because they asked", $$("#chat .tell").some((t) => /Only you noticed/.test(t.textContent) && /drops the ladle/.test(t.textContent)) && $(".watch"));
       $(".qbtn")?.click(); await wait(200);
       // ---- a spot in a photo, and a file put beside mine
       await go("evidence");
