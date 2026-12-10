@@ -1513,3 +1513,17 @@ body:has(#reader:not([hidden])) .toast{bottom:5.2rem}
 .lab-report{padding:.5rem .6rem;background:#fff9;border:1px dashed #6f624c;border-radius:2px}
 .lab-report b{display:block;font:700 .62rem var(--mono);letter-spacing:.14em;text-transform:uppercase;color:#2e6b34}
 @media (max-width:620px){.zoom-bar:has(.zpt:not([hidden])) .zoom-tip{display:none}}
+
+/* tips */
+.tip{position:fixed;left:50%;transform:translateX(-50%);z-index:90;width:min(26rem,calc(100vw - 1.5rem));padding:.75rem .9rem .6rem;background:#efe6d2;color:var(--ink2);border:2px solid var(--gold);border-radius:4px;box-shadow:0 10px 30px #000b;animation:rise .25s ease both}
+.tip p{margin:0 0 .5rem;font:.88rem/1.45 var(--type)}
+.tip p b{display:block;font:700 .62rem var(--mono);letter-spacing:.16em;text-transform:uppercase;color:#7a3028}
+.tip div{display:flex;align-items:center;gap:.8rem}
+.tip .link{font:.75rem var(--mono);color:#6b5a3a}
+
+.mytl{margin-top:1rem;text-align:left;font:.82rem var(--mono)}
+.mytl summary{cursor:pointer;color:var(--gold)}
+.mytl ol{list-style:none;margin:.4rem 0 0;padding:.5rem .7rem;background:#1b1511;border:1px solid var(--line);border-radius:3px;max-height:14rem;overflow:auto}
+.mytl li{padding:.2rem 0}.mytl time{color:var(--gold);margin-right:.4rem}
+.mytl-none{margin-top:1rem;font:.76rem var(--mono);opacity:.7}
+.tip.top{top:.6rem;bottom:auto!important;left:.6rem;transform:none;width:min(26rem,calc(100vw - 4.6rem))}

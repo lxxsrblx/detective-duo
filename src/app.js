@@ -1129,6 +1129,12 @@
     cur.st.s.night = { o, t, done: !!done };
     return 1;
   }
+  // the times you noted in the notebook, to work from
+  function mineTl() {
+    const L = [...(cur.st.s.timeline || [])].sort((a, b) => tlKey(a) - tlKey(b));
+    return L.length ? `<details class="mytl"><summary>Your notebook timeline (${L.length})</summary><ol>${L.map((e) => `<li><time>${tlFmt(e)} ${e.ap}</time> ${esc(e.what)}</li>`).join("")}</ol></details>`
+      : `<p class="mytl-none">Tip: select a time in any file and tap <b>Timeline</b> to collect times in your notebook.</p>`;
+  }
   function openNight() {
     const night = extra("night"); if (!night) return;
     const el = sheet("Reconstruct the night", "");
@@ -1136,7 +1142,7 @@
       const s = nightState();
       $(".x-body", el).innerHTML = `<p class="acc-kick">Put it in order</p><h2>Reconstruct the night</h2><p class="acc-q">${s.done ? "That's how it went." : "Earliest at the top. The times are in your files."}</p>
         <ol class="night${s.done ? " done" : ""}">${s.o.map((v, i) => `<li>${s.done ? `<time>${esc(night[v].t)}</time>` : ""}<span>${esc(night[v].text)}</span>${s.done ? "" : `<span class="mv"><button type="button" data-m="${i}" data-d="-1" aria-label="Earlier"${i ? "" : " disabled"}>↑</button><button type="button" data-m="${i}" data-d="1" aria-label="Later"${i < s.o.length - 1 ? "" : " disabled"}>↓</button></span>`}</li>`).join("")}</ol>
-        <p class="acc-msg" aria-live="polite">${esc(note)}</p>${s.done ? "" : `<button type="button" class="btn gold" id="night-check">Check the order</button>`}`;
+        <p class="acc-msg" aria-live="polite">${esc(note)}</p>${s.done ? "" : `<button type="button" class="btn gold" id="night-check">Check the order</button>`}${mineTl()}`;
       $(".x-body", el).querySelectorAll("[data-m]").forEach((b) => (b.onclick = () => {
         const i = +b.dataset.m, j = i + +b.dataset.d, o = [...s.o];
         [o[i], o[j]] = [o[j], o[i]];
@@ -1184,6 +1190,12 @@
   });
   addEventListener("hashchange", () => closeSheet());
 
+  // the files for the theory board: the ones pinned on your wall first
+  function fileOpts() {
+    const opt = (d) => `<option value="${d.id}">${esc(d.title)}${held(d) ? "" : ` (Detective ${d.owner} holds it)`}</option>`;
+    const pinned = cur.docs.filter((d) => cur.st.s.board.pins["d:" + d.title]);
+    return pinned.length ? `<optgroup label="On your board">${pinned.map(opt).join("")}</optgroup><optgroup label="All files">${cur.docs.filter((d) => !pinned.includes(d)).map(opt).join("")}</optgroup>` : cur.docs.map(opt).join("");
+  }
   function openAccuse(i) {
     const { c, st } = cur;
     closeAccuse();
@@ -1204,7 +1216,7 @@
           <span class="mug" aria-hidden="true">${s.photo ? `<img src="${esc(s.photo)}" alt="" loading="lazy">` : ""}<span class="placard">${esc(plate)}</span></span>
           <b>${esc(s.name)}</b><small>${esc(s.role)}${st.s.cleared[k] ? " · ruled out" : ""}</small></button>`;
       }).join("")}</div>
-      ${theory ? `<div class="theory">${SLOTS.map(([k, name, what]) => `<label class="acc-proof"><span>${name}<small>${what}</small></span><select data-slot="${k}"><option value="">Choose a file…</option>${cur.docs.map((d) => `<option value="${d.id}">${esc(d.title)}${held(d) ? "" : ` (Detective ${d.owner} holds it)`}</option>`).join("")}</select></label>`).join("")}</div>` : ""}
+      ${theory ? `<div class="theory">${SLOTS.map(([k, name, what]) => `<label class="acc-proof"><span>${name}<small>${what}</small></span><select data-slot="${k}"><option value="">Choose a file…</option>${fileOpts()}</select></label>`).join("")}</div>` : ""}
       <div class="warrant" aria-live="polite"></div>
       <div class="acc-bar"><p class="acc-msg" aria-live="polite">Choose a suspect.</p><button class="btn gold acc-go" type="button" disabled>${together ? "Sign the warrant" : "Accuse"}</button></div>
       ${together ? `<p class="acc-two">Two signatures needed. You each choose without seeing the other's, then both are revealed.</p>` : ""}</div>`;
@@ -2318,6 +2330,64 @@
     const room = live ? " You'll also leave the live room, or your partner's progress would sync straight back. If you join them again, it will." : "";
     if (confirm(`Start "${c.title}" over? All progress for this case on this device will be wiped.${room}`)) { if (live) liveOff(true); localStorage.removeItem(st.K); cur = null; caseView(c.id, "briefing"); }
   };
+
+  // ---------- tips: one line about each feature, the first time it shows up ----------
+  // [key, what to look for on screen, what to say]. Seen tips are kept for every case, on this device.
+  const TIPS = [
+    ["board", "#board", "Pin files and suspects here, then connect them. A right connection explains itself, and your partner sees the same wall."],
+    ["present", "#present", "Ask your questions first. Then present a file that contradicts an answer, and the lie breaks."],
+    ["cop", ".cop-btn", "Pick an approach. The right tone gets something said off the record. Playing as two, try different ones."],
+    ["tell", "#chat .tell", "Body language shows up here. Some of it means a lie, some is only nerves. With a partner, only the one watching sees it, so say it out loud."],
+    ["compare", "#doccmp", "Compare puts a second file beside this one. Most clues are two papers that disagree."],
+    ["show", "#docshow:not([hidden])", "Show sends this file to your partner's screen. You can also tap a line to point at it."],
+    ["point", "#zoom-point:not([hidden])", "Tap Point, then the spot, to show your partner exactly where to look."],
+    ["call", "#call-open", "A witness is calling. You each get one question, and what nobody asks, you never hear."],
+    ["lab", "#lab-open", "Two lab tests per case, shared by both of you. Not every test is worth it, so agree before you send one."],
+    ["night", "#night-open", "Put the night in order with the times from your files. It's optional, but it counts toward your shield."],
+    ["theory", ".theory", "Name the suspect, then pick a file for motive, means and opportunity. Two must hold up to convict; all three makes it airtight."]
+  ];
+  const tipsSeen = () => JSON.parse(localStorage.getItem("dd:tips") || "{}");
+  const tipsOn = () => localStorage.getItem("dd:tipsoff") !== "1";
+  let tipNow = "", tipWait = 0;
+  const onScreen = (el) => !!el && el.getClientRects().length > 0 && !el.closest("[hidden], [inert]");
+  function checkTips() {
+    const card = $("#tip");
+    if (!tipsOn() || !cur) { card?.remove(); tipNow = ""; return; }
+    const seen = tipsSeen();
+    if (tipNow && onScreen($(TIPS.find(([k]) => k === tipNow)[1]))) return placeTip();
+    const next = TIPS.find(([k, sel]) => !seen[k] && onScreen($(sel)));
+    card?.remove(); tipNow = "";
+    if (!next) return;
+    tipNow = next[0];
+    const el = document.createElement("div");
+    el.id = "tip"; el.className = "tip"; el.setAttribute("role", "status");
+    el.innerHTML = `<p><b>Tip</b> ${esc(next[2])}</p><div><button type="button" class="btn small gold" id="tip-ok">Got it</button><button type="button" class="link" id="tip-off">No more tips</button></div>`;
+    document.body.append(el); placeTip();
+    $("#tip-ok").onclick = () => { localStorage.setItem("dd:tips", JSON.stringify({ ...tipsSeen(), [tipNow]: 1 })); el.remove(); tipNow = ""; setTimeout(checkTips, 600); };
+    $("#tip-off").onclick = () => { localStorage.setItem("dd:tipsoff", "1"); el.remove(); tipNow = ""; flash("Tips are off. Turn them back on from the menu."); };
+  }
+  // just above whatever bar sits along the bottom of the screen
+  function placeTip() {
+    const card = $("#tip"); if (!card) return;
+    let bottom = 12;
+    for (const sel of ["#reader:not([hidden]) .reader-nav", ".zoom:not([hidden]) .zoom-bar", ".tabs"]) {
+      const b = $(sel); if (!onScreen(b)) continue;
+      const r = b.getBoundingClientRect();
+      if (r.bottom > innerHeight - 4 || sel !== ".tabs") bottom = Math.max(bottom, innerHeight - r.top + 10);
+    }
+    card.style.bottom = bottom + "px";
+    card.classList.toggle("top", !!$("#accuse, #extra")); // a full-screen panel: its buttons are at the bottom
+  }
+  new MutationObserver(() => { clearTimeout(tipWait); tipWait = setTimeout(checkTips, 700); })
+    .observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"] });
+  const tipsBtn = $("#menu-tips");
+  const tipsLabel = () => { if (tipsBtn) tipsBtn.innerHTML = `<span class="mi-ico" aria-hidden="true">?</span><span class="mi-l">Tips</span><b class="mi-s">${tipsOn() ? "On" : "Off"}</b>`; };
+  if (tipsBtn) tipsBtn.onclick = () => {
+    if (tipsOn()) localStorage.setItem("dd:tipsoff", "1");
+    else { localStorage.removeItem("dd:tipsoff"); localStorage.removeItem("dd:tips"); flash("Tips are on. You'll see each one again."); }
+    tipsLabel(); checkTips();
+  };
+  tipsLabel();
 
   // ---------- text size: every size in the stylesheet is in rem, so one number on <html> scales them all ----------
   const SIZES = [["Normal", 1], ["Large", 1.125], ["Larger", 1.25]];

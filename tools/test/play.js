@@ -43,6 +43,9 @@
     ok("the close button does too", $("#reader").hidden && location.hash === here);
     $("#files .file.photo").click(); await wait(); $("#reader-doc .zoomin").click(); await wait();
     ok("a photo zooms", !$("#zoom").hidden);
+    await wait(900); ok("a tip explains a feature the first time it shows", /Compare puts a second file/.test($("#tip")?.textContent || ""));
+    $("#tip-ok").click(); await wait(900);
+    ok("and doesn't come back once it's understood", !/Compare puts/.test($("#tip")?.textContent || "") && JSON.parse(localStorage.getItem("dd:tips")).compare === 1);
     history.back(); await wait(600); ok("Back closes the zoom first", $("#zoom").hidden && !$("#reader").hidden);
     ok("pointing at a photo needs a partner", $("#zoom-point").hidden);
     $("#doccmp").click(); await wait();
