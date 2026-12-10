@@ -139,6 +139,8 @@
       ok("the wrong tone gets a reaction and nothing more", /How rude/.test($("#chat").textContent) && !/Between us/.test($("#chat").textContent) && !$(".cop-btn"));
       TEST_PARTNER(room, { s: "talk:0", say: { c: "test-case", si: 0, q: "~soft", n: 5 } }); await wait(1600);
       ok("my partner's other tone gets it off the record", /Between us/.test($(".offrec")?.textContent || "") && /DET B/.test($("#chat").textContent));
+      TEST_PARTNER(room, { s: "talk:0", say: { c: "test-case", si: 0, d: "0-0", k: 0, n: 6 } }); await wait(1600);
+      ok("a suspect answers to the very file shown", /That report again/.test($("#chat").textContent));
       await go("talk/1");
       ok("a suspect without it has no buttons", !$(".cop-btn"));
       TEST_PARTNER(room, { s: "talk:1" }); await wait();
@@ -206,6 +208,11 @@
       ok("two matching signatures close the case", await until(() => /airtight/.test($(".acc-msg")?.textContent || "")));
     }
     ok("and the case closes", await until(() => $(".closed-box") && !$("#accuse")));
+    await go("talk/0");
+    if (/A second go/.test($(".cop")?.textContent || "")) { $('.cop-btn[data-tone="hard"]').click(); await wait(1500); }
+    else if ($(".cop-btn")) { $('.cop-btn[data-tone="soft"]').click(); await wait(1500); $('.cop-btn[data-tone="hard"]').click(); await wait(1500); }
+    ok("once the case moves on there's a second round, with its own answers", /Very well, sharply then/.test($("#chat").textContent) && /count the spoons/.test($("#chat").textContent) && !$(".cop-btn"));
+    await go("briefing");
     await wait(600);
     const result = $(".result-text")?.textContent || "";
     ok("the result card counts the wrong accusations", /2 wrong accusations/.test(result) && /no hints/.test(result));

@@ -61,6 +61,24 @@ export async function buildCase(src, old) {
   if (src.night && src.night.length < 4) fail("night needs at least 4 events");
   for (const x of src.scene || []) if (!stageOf.has(x.clue)) fail(`scene refers to unknown doc "${x.clue}"`);
 
+  // ---- more: how each suspect takes a file (by kind, or that very file), and a second round of good cop, bad cop
+  const reacts = Array.from({ length: n + 1 }, () => []), rounds = [];
+  const about = [], files0 = src.suspects.map(() => ({}));
+  for (const [name, m] of Object.entries(src.more || {})) {
+    const si = suspectIdx.get(name);
+    if (si === undefined) fail(`more: unknown suspect "${name}"`);
+    about[si] = m.about;
+    for (const [t, text] of Object.entries(m.files || {})) {
+      if (!stageOf.has(t)) fail(`more: ${name} reacts to unknown doc "${t}"`);
+      if (stageOf.get(t)) reacts[stageOf.get(t)].push({ s: si, t, text }); else files0[si][t] = text;
+    }
+    if (m.round2) {
+      const r = m.round2;
+      if (!(["soft", "hard"].includes(r.opens) && r.soft && r.hard && r.extra)) fail(`more: ${name} round2 needs opens (soft|hard), soft, hard and extra`);
+      rounds.push({ s: si, ...r });
+    }
+  }
+
   // ---- talk items: split by stage, hash the proofs
   const talk0 = src.suspects.map(() => []);
   const talkStaged = Array.from({ length: n + 1 }, () => []);
@@ -92,7 +110,7 @@ export async function buildCase(src, old) {
   const out = {
     id: src.id, title: src.title, tagline: src.tagline, difficulty: src.difficulty, caseNo: src.caseNo, cover: src.cover, victimPhoto: src.victimPhoto, facts: src.facts || [],
     briefing: src.briefing,
-    suspects: src.suspects.map((s, i) => ({ name: s.name, photo: s.photo, role: s.role, note: s.note, intro: s.intro, deflect: s.deflect, cop: s.cop, talk: talk0[i] })),
+    suspects: src.suspects.map((s, i) => ({ name: s.name, photo: s.photo, role: s.role, note: s.note, intro: s.intro, deflect: s.deflect, about: about[i], files: files0[i], cop: s.cop, talk: talk0[i] })),
     links0, docs0: src.docs.filter((d) => !d.stage),
     objectives: [], stages: [],
   };
@@ -118,6 +136,7 @@ export async function buildCase(src, old) {
     }
     out.objectives.push({ q: o.q, placeholder: o.placeholder, hint: o.hint, theory, salt: b64(salt), wraps });
     const payload = { msg: o.message || "", docs: src.docs.filter((d) => d.stage === i + 1), talks: talkStaged[i + 1], links: linksStaged[i + 1], epilogue: i === n - 1 ? src.epilogue : undefined,
+      reacts: reacts[i + 1], rounds: i === 0 ? rounds : undefined,
       call: src.call?.after === i + 1 ? src.call : undefined, night: i === n - 2 ? src.night : undefined, scene: i === n - 1 ? src.scene : undefined };
     const stageKey = await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt"]);
     out.stages.push(await seal(stageKey, enc.encode(JSON.stringify(payload))));

@@ -66,6 +66,9 @@
     splitDocs(cur.docs, c);
     cur.talks = c.suspects.map((s) => [...(s.talk || [])]);
     cur.links = [...c.links0];
+    cur.reacts = c.suspects.map((s) => ({ ...s.files }));
+    cur.round2 = [];
+    payloads.forEach((p) => { (p.reacts || []).forEach((r) => (cur.reacts[r.s][r.t] = r.text)); (p.rounds || []).forEach((r) => (cur.round2[r.s] = r)); });
     payloads.forEach((p) => { (p.talks || []).forEach((t) => cur.talks[t.s].push(t)); cur.links.push(...(p.links || [])); });
   }
   // Duo mode: who holds which file. A case can say so itself (owner: "A" or "B" on a doc). Otherwise each batch of
@@ -481,7 +484,7 @@
   function hearMiss(si, doc, k, by) {
     const file = cur.docs.find((f) => f.id === doc);
     if (!file || !isSuspect(si) || talkState(+si).miss?.[doc] !== undefined) return false;
-    const T = openTalk(si); (T.miss ||= {})[doc] = k; T.log.push({ t: "p", text: file.title, by }, missLine(+si, k));
+    const T = openTalk(si); (T.miss ||= {})[doc] = k; T.log.push({ t: "p", text: file.title, by }, ...missLines(+si, k, file));
     return true;
   }
   function hearCrack(si, it, by, doc) {
@@ -498,23 +501,40 @@
     soft: ["Go easy", ["Take your time. Nobody here is in a hurry.", "We're not here to trip you up. Tell it how you remember it.", "It's been a long while. Start wherever you like.", "That must have been a hard night. How are you holding up?", "Off the top of your head is fine. We're only listening.", "You look like someone who's been waiting to be asked properly."]],
     hard: ["Press hard", ["Cut the act. We've read the file.", "Somebody in this story is lying, and you're high on the list.", "We've got all night, and you're running out of versions.", "Don't give us the polite one. Give us what happened.", "You can tell us now, or we can read it out for you.", "Funny how your memory fails right where it matters."]]
   };
-  const toneLine = (si, tone, who) => TONES[tone][1][(+si + (who === "B" ? 3 : 0)) % TONES[tone][1].length];
-  function hearTone(si, tone, by) {
-    const S = isSuspect(si) && cur.c.suspects[si], who = by || "S";
-    if (!S?.cop || !Object.hasOwn(TONES, tone) || !/^[ABS]$/.test(who) || talkState(+si).tones?.[who]) return false;
-    const T = openTalk(si), opens = tone === S.cop.opens && !Object.values(T.tones || {}).includes(tone);
-    (T.tones ||= {})[who] = tone;
-    T.log.push({ t: "q", text: toneLine(si, tone, who), by }, { t: "a", text: S.cop[tone] });
-    if (opens) T.log.push({ t: "o", text: S.cop.extra });
+  const toneLine = (si, tone, key) => TONES[tone][1][(+si + (key[0] === "B" ? 3 : 0) + (key[1] ? 1 : 0)) % TONES[tone][1].length];
+  // a second round opens once you've caught them out, or the case has moved on
+  const secondRound = (si) => !!cur.round2[si] && (cur.payloads.length >= 2 || Object.keys(talkState(+si).cracked).length > 0);
+  // the approach a detective still has with this suspect: "A", then "A2" once there's a second round
+  const toneKey = (si, who) => (!talkState(+si).tones?.[who] ? who : secondRound(si) && !talkState(+si).tones[who + "2"] ? who + "2" : "");
+  function hearTone(si, tone, key, by) {
+    if (!isSuspect(si) || !/^[ABS]2?$/.test(key) || !Object.hasOwn(TONES, tone)) return false;
+    const cop = key[1] ? cur.round2[si] : cur.c.suspects[si].cop;
+    if (!cop || talkState(+si).tones?.[key]) return false;
+    const T = openTalk(si), opens = tone === cop.opens && !Object.entries(T.tones || {}).some(([k, v]) => v === tone && !k[1] === !key[1]);
+    (T.tones ||= {})[key] = tone;
+    T.log.push({ t: "q", text: toneLine(si, tone, key), by }, { t: "a", text: cop[tone] });
+    if (opens) T.log.push({ t: "o", text: cop.extra });
     return true;
   }
   // what a suspect does with a file that breaks nothing: -1 already conceded, -2 nothing asked yet, else which brush-off
   const CONCEDED = ["You've already made that point.", "Yes, you got me on that one. Move along.", "We've been over that. I gave you your answer."];
   const UNASKED = ["They glance at it, unbothered. You haven't asked them anything yet that it contradicts. Try a few questions first.", "They shrug. Nothing they've told you so far clashes with it. Get them talking first.", "It doesn't land. Ask them more, then see what they've said that this breaks."];
   const nthOf = (list, si) => list[(+si + Object.keys(talkState(+si).miss || {}).length) % list.length];
-  const missLine = (si, k) => k === -1 ? { t: "a", text: nthOf(CONCEDED, si) }
-    : k === -2 ? { t: "n", text: nthOf(UNASKED, si) }
-    : { t: "a", text: (cur.c.suspects[si].deflect || [])[k] || "That means nothing to me." };
+  const GROUP = { photo: 0, ledger: 1, form: 1, list: 1, log: 1, map: 1, letter: 2, memo: 2, news: 2, report: 3, transcript: 3 };
+  // what they say to this file: a line about that very file, else about its kind (once), else a brush-off
+  function reaction(si, file, k) {
+    const S = cur.c.suspects[si], own = file && cur.reacts[si]?.[file.title], kind = file && S.about?.[GROUP[file.kind]];
+    if (own) return own;
+    if (kind && !talkState(+si).log.some((m) => m.text === kind)) return kind;
+    return (S.deflect || [])[k] || "That means nothing to me.";
+  }
+  // the entries a file that breaks nothing adds to the transcript
+  function missLines(si, k, file) {
+    if (k === -1) return [{ t: "a", text: nthOf(CONCEDED, si) }];
+    const out = [{ t: "a", text: reaction(si, file, k === -2 ? 0 : k) }];
+    if (k === -2) out.push({ t: "n", text: nthOf(UNASKED, si) });
+    return out;
+  }
   function freshDeflect(n, T) {
     const used = Array(n).fill(0);
     Object.values(T.miss || {}).forEach((k) => { if (k >= 0 && k < n) used[k]++; });
@@ -543,13 +563,13 @@
       if (m.t === "o") return `<div class="msg them offrec"><span class="tag">Off the record</span>${spk(SUR)}${esc(m.text)}</div>`;
       return `<div class="msg them">${spk(SUR)}${esc(m.text)}</div>`;
     };
-    const qs = askable(si), approach = S.cop && !T.tones?.[role() === "solo" ? "S" : role()];
+    const qs = askable(si), approach = S.cop ? toneKey(si, role() === "solo" ? "S" : role()) : "";
     p.innerHTML = `<a class="back" href="#/${c.id}/suspects">← All suspects</a>
       <div class="talkhead">${S.photo ? `<img class="avatar" src="${esc(S.photo)}" alt="">` : ""}<div><h2>${esc(S.name)}</h2><p class="meta">${esc(S.role)}</p>${S.note ? `<p class="claim">${esc(S.note)}</p>` : ""}${cracked ? `<p class="tally"><span class="pips" aria-hidden="true">${"<i class=\"on\"></i>".repeat(cracked)}</span>${cracked} lie${cracked > 1 ? "s" : ""} cracked</p>` : ""}</div></div>
       <div class="tx-head" aria-hidden="true"><span>Transcript of interview</span><span>Subject: ${esc(S.name)}</span></div>
       <div class="chat transcript${freshCrack ? " shake" : ""}" id="chat" aria-live="polite" style="--spk:${Math.max(S.name.split(/\s+/).pop().length, DET.length) + 1}ch">${T.log.slice(0, T.log.length - hold).map((m, k) => bubble(freshCrack && k === T.log.length - 1 ? { ...m, fresh: true } : m)).join("")}</div>
       <div class="ask">
-        ${approach ? `<div class="cop"><h4>Your approach <small>${role() === "solo" ? "You get one. Read the room." : "One each. Try different ones."}</small></h4><div class="cop-row">${Object.entries(TONES).map(([k, [label]]) => `<button type="button" class="btn cop-btn" data-tone="${k}">${label}</button>`).join("")}</div></div>` : ""}
+        ${approach ? `<div class="cop"><h4>${approach[1] ? "A second go" : "Your approach"} <small>${approach[1] ? "Something has changed. Try them again." : role() === "solo" ? "Read the room." : "One each. Try different ones."}</small></h4><div class="cop-row">${Object.entries(TONES).map(([k, [label]]) => `<button type="button" class="btn cop-btn" data-tone="${k}">${label}</button>`).join("")}</div></div>` : ""}
         <h4>Ask about…</h4>
         <div class="qs">${qs.length ? qs.map((it) => `<button class="qbtn" data-id="${it.id}">${esc(it.q)}</button>`).join("") : '<p class="meta">Nothing new to ask yet. Solve more objectives, or present evidence.</p>'}</div>
         <button class="btn present" id="present">${icon("clip")} Present evidence</button>
@@ -564,8 +584,8 @@
     p.querySelectorAll(".cop-btn").forEach((b) => (b.onclick = async () => {
       if (busy) return;
       const by = role() === "solo" ? undefined : role(), tone = b.dataset.tone, from = T.log.length;
-      if (!hearTone(si, tone, by)) return;
-      st.save(); lock(true); liveSay(si, { q: "~" + tone });
+      if (!approach || !hearTone(si, tone, approach, by)) return;
+      st.save(); lock(true); liveSay(si, { q: "~" + tone + (approach[1] || "") });
       chat.insertAdjacentHTML("beforeend", bubble(T.log[from])); bottom();
       await type(); busy = false; again();
     }));
@@ -590,8 +610,8 @@
         const k = lies.some((it) => T.cracked[it.id] && it.lie.proof.includes(h)) ? -1
           : lies.some((it) => !T.asked[it.id] && it.lie.proof.includes(h)) ? -2
           : freshDeflect(S.deflect?.length || 1, T);
-        T.log.push(missLine(si, k));
         const doc = cur.docs.find((d) => d.title === title);
+        T.log.push(...missLines(si, k, doc));
         if (doc) { (T.miss ||= {})[doc.id] = k; liveSay(si, { d: doc.id, k }); }
       }
       st.save(); busy = false; again();
@@ -1358,7 +1378,7 @@
     const itemOf = (e) => { const [si, id] = String(e).split(":"); return [si, id, isSuspect(si) ? cur.talks[si].find((q) => q.id === id) : undefined]; };
     for (const e of d.q || []) { const [si, , it] = itemOf(e); if (it && hear(si, it)) got.q++; }
     for (const [si, doc, k] of d.m || []) if (hearMiss(si, doc, k)) got.q++;
-    for (const [si, who, tone] of d.tn || []) if (hearTone(si, tone, who === "S" ? undefined : who)) got.q++;
+    for (const [si, who, tone] of d.tn || []) if (typeof who === "string" && hearTone(si, tone, who, who[0] === "S" ? undefined : who[0])) got.q++;
     for (const e of d.x || []) {
       const [si, , it] = itemOf(e);
       if (it && hearCrack(si, it)) got.x++;
@@ -1741,7 +1761,7 @@
     const si = m.si, by = p.role === "A" || p.role === "B" ? p.role : undefined, T = talkState(si), before = T.log.length;
     const it = cur.talks[si].find((x) => x.id === (m.q || m.x));
     const tone = typeof m.q === "string" && m.q[0] === "~" ? m.q.slice(1) : "";
-    const added = tone ? hearTone(si, tone, by) : m.q ? it && hear(si, it, by) : m.x ? it && hearCrack(si, it, by, m.d) : hearMiss(si, m.d, m.k, by);
+    const added = tone ? hearTone(si, tone.replace("2", ""), (by || "S") + (tone.endsWith("2") ? "2" : ""), by) : m.q ? it && hear(si, it, by) : m.x ? it && hearCrack(si, it, by, m.d) : hearMiss(si, m.d, m.k, by);
     if (!added) return;
     cur.st.save();
     const watching = () => location.hash.endsWith(`/talk/${si}`) && cur && cur.c.id === m.c;
