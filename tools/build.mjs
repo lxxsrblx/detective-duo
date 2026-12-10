@@ -60,6 +60,7 @@ export async function buildCase(src, old) {
   const talk0 = src.suspects.map(() => []);
   const talkStaged = Array.from({ length: n + 1 }, () => []);
   for (const [si, s] of src.suspects.entries()) {
+    if (s.cop && !(["soft", "hard"].includes(s.cop.opens) && s.cop.soft && s.cop.hard && s.cop.extra)) fail(`suspect ${s.name}: cop needs opens (soft|hard), soft, hard and extra`);
     const ids = new Set();
     for (const it of s.talk || []) {
       if (!it.id || ids.has(it.id)) fail(`suspect ${s.name}: missing/duplicate talk id "${it.id}"`);
@@ -86,7 +87,7 @@ export async function buildCase(src, old) {
   const out = {
     id: src.id, title: src.title, tagline: src.tagline, difficulty: src.difficulty, caseNo: src.caseNo, cover: src.cover, victimPhoto: src.victimPhoto, facts: src.facts || [],
     briefing: src.briefing,
-    suspects: src.suspects.map((s, i) => ({ name: s.name, photo: s.photo, role: s.role, note: s.note, intro: s.intro, deflect: s.deflect, talk: talk0[i] })),
+    suspects: src.suspects.map((s, i) => ({ name: s.name, photo: s.photo, role: s.role, note: s.note, intro: s.intro, deflect: s.deflect, cop: s.cop, talk: talk0[i] })),
     links0, docs0: src.docs.filter((d) => !d.stage),
     objectives: [], stages: [],
   };

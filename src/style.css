@@ -1415,3 +1415,11 @@ body:has(#reader:not([hidden])) .toast{bottom:5.2rem}
 .theory{display:grid;gap:.7rem;margin:.9rem auto 0;max-width:26rem}
 .theory .acc-proof{margin:0;width:100%;align-items:stretch;text-align:left}
 .theory .acc-proof small{display:block;margin-top:.15rem;font:.72rem var(--mono);letter-spacing:0;text-transform:none;opacity:.8}
+
+/* good cop, bad cop */
+.cop{margin-bottom:1rem}
+.cop h4 small{display:block;margin-top:.15rem;font:.72rem var(--mono);letter-spacing:0;text-transform:none;opacity:.75}
+.cop-row{display:grid;grid-template-columns:1fr 1fr;gap:.5rem}
+.cop-row .btn{min-height:2.75rem;justify-content:center}
+.chat.transcript .msg.offrec{margin:.9rem 0 .3rem;padding:.8rem .7rem .55rem;border:2px dashed #6f624c;border-radius:3px;position:relative;text-indent:0}
+.chat.transcript .msg.offrec .tag{position:absolute;top:-.65rem;left:.8rem;padding:0 .4rem;background:var(--paper);color:#6f624c;font:700 .62rem var(--mono);letter-spacing:.14em;text-transform:uppercase}

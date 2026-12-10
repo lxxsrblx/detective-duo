@@ -461,6 +461,17 @@
     T.cracked[it.id] = true; T.log.push({ t: "c", text: it.lie.crack });
     return true;
   }
+  // good cop, bad cop: each detective gets one approach per suspect, and the right one gets something off the record
+  const TONES = { soft: ["Go easy", "Take your time. Nobody here is in a hurry."], hard: ["Press hard", "Cut the act. We've read the file."] };
+  function hearTone(si, tone, by) {
+    const S = isSuspect(si) && cur.c.suspects[si], who = by || "S";
+    if (!S?.cop || !Object.hasOwn(TONES, tone) || !/^[ABS]$/.test(who) || talkState(+si).tones?.[who]) return false;
+    const T = openTalk(si), opens = tone === S.cop.opens && !Object.values(T.tones || {}).includes(tone);
+    (T.tones ||= {})[who] = tone;
+    T.log.push({ t: "q", text: TONES[tone][1], by }, { t: "a", text: S.cop[tone] });
+    if (opens) T.log.push({ t: "o", text: S.cop.extra });
+    return true;
+  }
   // what a suspect does with a file that breaks nothing: -1 already conceded, -2 nothing asked yet, else which brush-off
   const missLine = (si, k) => k === -1 ? { t: "a", text: "You've already made that point." }
     : k === -2 ? { t: "n", text: "They glance at it, unbothered. You haven't asked them anything yet that it contradicts. Try a few questions first." }
@@ -484,14 +495,16 @@
       if (m.t === "q") return `<div class="msg me">${spk(det(m))}${esc(m.text)}</div>`;
       if (m.t === "p") return `<div class="msg me ev">${spk(det(m))}<span class="exh">${icon("clip")} Presents exhibit: <b>${esc(m.text)}</b></span></div>`;
       if (m.t === "c") return `<div class="msg them crack${m.fresh ? " fresh" : ""}"><span class="tag">Breakthrough</span>${spk(SUR)}${esc(m.text)}</div>`;
+      if (m.t === "o") return `<div class="msg them offrec"><span class="tag">Off the record</span>${spk(SUR)}${esc(m.text)}</div>`;
       return `<div class="msg them">${spk(SUR)}${esc(m.text)}</div>`;
     };
-    const qs = askable(si);
+    const qs = askable(si), approach = S.cop && !T.tones?.[role() === "solo" ? "S" : role()];
     p.innerHTML = `<a class="back" href="#/${c.id}/suspects">← All suspects</a>
       <div class="talkhead">${S.photo ? `<img class="avatar" src="${esc(S.photo)}" alt="">` : ""}<div><h2>${esc(S.name)}</h2><p class="meta">${esc(S.role)}</p>${S.note ? `<p class="claim">${esc(S.note)}</p>` : ""}${cracked ? `<p class="tally"><span class="pips" aria-hidden="true">${"<i class=\"on\"></i>".repeat(cracked)}</span>${cracked} lie${cracked > 1 ? "s" : ""} cracked</p>` : ""}</div></div>
       <div class="tx-head" aria-hidden="true"><span>Transcript of interview</span><span>Subject: ${esc(S.name)}</span></div>
       <div class="chat transcript${freshCrack ? " shake" : ""}" id="chat" aria-live="polite" style="--spk:${Math.max(S.name.split(/\s+/).pop().length, DET.length) + 1}ch">${T.log.slice(0, T.log.length - hold).map((m, k) => bubble(freshCrack && k === T.log.length - 1 ? { ...m, fresh: true } : m)).join("")}</div>
       <div class="ask">
+        ${approach ? `<div class="cop"><h4>Your approach <small>${role() === "solo" ? "You get one. Read the room." : "One each. Try different ones."}</small></h4><div class="cop-row">${Object.entries(TONES).map(([k, [label]]) => `<button type="button" class="btn cop-btn" data-tone="${k}">${label}</button>`).join("")}</div></div>` : ""}
         <h4>Ask about…</h4>
         <div class="qs">${qs.length ? qs.map((it) => `<button class="qbtn" data-id="${it.id}">${esc(it.q)}</button>`).join("") : '<p class="meta">Nothing new to ask yet. Solve more objectives, or present evidence.</p>'}</div>
         <button class="btn present" id="present">${icon("clip")} Present evidence</button>
@@ -503,6 +516,14 @@
     const lock = (v) => { busy = v; p.querySelectorAll("button").forEach((b) => (b.disabled = v)); };
     const again = () => { if (location.hash.endsWith(`/talk/${si}`)) talkView($("#pane"), si); };
 
+    p.querySelectorAll(".cop-btn").forEach((b) => (b.onclick = async () => {
+      if (busy) return;
+      const by = role() === "solo" ? undefined : role(), tone = b.dataset.tone, from = T.log.length;
+      if (!hearTone(si, tone, by)) return;
+      st.save(); lock(true); liveSay(si, { q: "~" + tone });
+      chat.insertAdjacentHTML("beforeend", bubble(T.log[from])); bottom();
+      await type(); busy = false; again();
+    }));
     p.querySelector(".qs").onclick = async (e) => {
       const b = e.target.closest(".qbtn"); if (!b || busy) return;
       const it = cur.talks[si].find((x) => x.id === b.dataset.id);
@@ -1119,12 +1140,13 @@
     const { c, st } = cur;
     const o = c.objectives.map((_, i) => (st.s.keys[i] ? (st.s.answers[i] ? "a:" + st.s.answers[i] : "k:" + st.s.keys[i]) : null));
     const x = [], q = [], m = [];
+    const tn = Object.entries(st.s.talk).flatMap(([si, T]) => Object.entries(T.tones || {}).map(([who, tone]) => [+si, who, tone])).sort();
     Object.entries(st.s.talk).forEach(([si, T]) => { Object.keys(T.asked).forEach((id) => q.push(si + ":" + id)); Object.keys(T.cracked).forEach((id) => x.push(si + ":" + id)); Object.entries(T.miss || {}).forEach(([doc, k]) => m.push([+si, doc, k])); });
     const l = st.s.board.links.map((k) => cur.links.findIndex((q) => linkKey(q) === k)).filter((i) => i >= 0);
     const r = Object.keys(st.s.cleared).filter((i) => st.s.cleared[i]);
     const t = Object.fromEntries(Object.entries(st.s.typed || {}).filter(([i]) => st.s.keys[i]));
     const h = c.objectives.map((_, i) => hintCount(i)), a = [...(st.s.accused || [])].sort();
-    const json = JSON.stringify({ v: 1, c: c.id, o, q, m, x, l, r, t, h, a, e: eventsOut(), th: theoryOut(), vd: st.s.verdict || 0, w: wallOut(), n: notesOut() }).replace(/[\u0080-\uffff]/g, (ch) => "\\u" + ch.charCodeAt(0).toString(16).padStart(4, "0"));
+    const json = JSON.stringify({ v: 1, c: c.id, o, q, m, x, l, r, t, h, a, e: eventsOut(), th: theoryOut(), tn, vd: st.s.verdict || 0, w: wallOut(), n: notesOut() }).replace(/[\u0080-\uffff]/g, (ch) => "\\u" + ch.charCodeAt(0).toString(16).padStart(4, "0"));
     return "DD1." + toB64u(json);
   }
   function parseCode(raw) {
@@ -1152,6 +1174,7 @@
     const itemOf = (e) => { const [si, id] = String(e).split(":"); return [si, id, isSuspect(si) ? cur.talks[si].find((q) => q.id === id) : undefined]; };
     for (const e of d.q || []) { const [si, , it] = itemOf(e); if (it && hear(si, it)) got.q++; }
     for (const [si, doc, k] of d.m || []) if (hearMiss(si, doc, k)) got.q++;
+    for (const [si, who, tone] of d.tn || []) if (hearTone(si, tone, who === "S" ? undefined : who)) got.q++;
     for (const e of d.x || []) {
       const [si, , it] = itemOf(e);
       if (it && hearCrack(si, it)) got.x++;
@@ -1520,13 +1543,14 @@
     if (!cur || cur.c.id !== m.c || !isSuspect(m.si)) return; // the progress code brings it later
     const si = m.si, by = p.role === "A" || p.role === "B" ? p.role : undefined, T = talkState(si), before = T.log.length;
     const it = cur.talks[si].find((x) => x.id === (m.q || m.x));
-    const added = m.q ? it && hear(si, it, by) : m.x ? it && hearCrack(si, it, by, m.d) : hearMiss(si, m.d, m.k, by);
+    const tone = typeof m.q === "string" && m.q[0] === "~" ? m.q.slice(1) : "";
+    const added = tone ? hearTone(si, tone, by) : m.q ? it && hear(si, it, by) : m.x ? it && hearCrack(si, it, by, m.d) : hearMiss(si, m.d, m.k, by);
     if (!added) return;
     cur.st.save();
     const watching = () => location.hash.endsWith(`/talk/${si}`) && cur && cur.c.id === m.c;
     if (!watching() || busy) return;
     // play it out as it happened: the question or exhibit, a pause while they answer, then the answer
-    const hold = Math.max(0, T.log.length - Math.max(before, 1) - 1);
+    const hold = Math.max(0, T.log.length - Math.max(before, 1) - 1); // the question shows, the replies wait
     talkView($("#pane"), si, hold);
     if (hold) {
       const chat = $("#chat"), who = cur.c.suspects[si].name.split(/\s+/).pop().toUpperCase();

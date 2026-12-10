@@ -18,7 +18,7 @@ export default {
     doc("Confession", { stage: 1 }),
   ],
   suspects: [
-    { name: "Basil Butler", role: "Butler", note: "Polite.", intro: "He waits.", deflect: ["I could not say."], talk: [{ id: "where", q: "Where were you?", a: "Polishing." }] },
+    { name: "Basil Butler", cop: { opens: "soft", soft: "That is kind.", hard: "How rude.", extra: "Between us, mind the soup." }, role: "Butler", note: "Polite.", intro: "He waits.", deflect: ["I could not say."], talk: [{ id: "where", q: "Where were you?", a: "Polishing." }] },
     { name: "Connie Cook", role: "Cook", note: "Busy.", intro: "She stirs.", deflect: ["No idea."], talk: [{ id: "saw", q: "What did you see?", a: "Soup." }] },
   ],
   links: [{ a: "d:First Report", b: "s:Basil Butler", text: "The report names him." }],

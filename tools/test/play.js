@@ -115,6 +115,15 @@
       await go("talk/1"); TEST_PARTNER(room, { s: "talk:1" }); await wait();
       ok("two in one interview says so", /in the room with you/.test($("#whereis")?.textContent || ""));
       const n = $$("#chat > *").length;
+      await go("talk/0");
+      ok("a suspect can be approached two ways", $$(".cop-btn").length === 2);
+      $('.cop-btn[data-tone="hard"]').click(); await wait(1400);
+      ok("the wrong tone gets a reaction and nothing more", /How rude/.test($("#chat").textContent) && !/Between us/.test($("#chat").textContent) && !$(".cop-btn"));
+      TEST_PARTNER(room, { s: "talk:0", say: { c: "test-case", si: 0, q: "~soft", n: 5 } }); await wait(1600);
+      ok("my partner's other tone gets it off the record", /Between us/.test($(".offrec")?.textContent || "") && /DET B/.test($("#chat").textContent));
+      await go("talk/1");
+      ok("a suspect without it has no buttons", !$(".cop-btn"));
+      TEST_PARTNER(room, { s: "talk:1" }); await wait();
       TEST_PARTNER(room, { say: { c: "test-case", si: 1, q: "saw", n: 1 } }); await wait(200);
       ok("their question appears while the suspect is still answering", /DET B/.test($("#chat").textContent) && $("#chat .typing") && !/Soup/.test($("#chat").textContent));
       await wait(1400);
