@@ -2414,8 +2414,8 @@
     el.id = "tip"; el.className = "tip"; el.setAttribute("role", "status");
     el.innerHTML = `<p><b>Tip</b> ${esc(next[2])}</p><div><button type="button" class="btn small gold" id="tip-ok">Got it</button><button type="button" class="link" id="tip-off">No more tips</button></div>`;
     document.body.append(el); placeTip();
-    $("#tip-ok").onclick = () => { localStorage.setItem("dd:tips", JSON.stringify({ ...tipsSeen(), [tipNow]: 1 })); el.remove(); tipNow = ""; setTimeout(checkTips, 600); };
-    $("#tip-off").onclick = () => { localStorage.setItem("dd:tipsoff", "1"); el.remove(); tipNow = ""; flash("Tips are off. Turn them back on from the menu."); };
+    $("#tip-ok").onclick = () => { localStorage.setItem("dd:tips", JSON.stringify({ ...tipsSeen(), [tipNow]: 1 })); el.remove(); tipNow = ""; tipWatch(); setTimeout(checkTips, 600); };
+    $("#tip-off").onclick = () => { localStorage.setItem("dd:tipsoff", "1"); el.remove(); tipNow = ""; tipWatch(); flash("Tips are off. Turn them back on from the menu."); };
   }
   // just above whatever bar sits along the bottom of the screen
   function placeTip() {
@@ -2429,14 +2429,19 @@
     card.style.bottom = bottom + "px";
     card.classList.toggle("top", !!$("#accuse, #extra")); // a full-screen panel: its buttons are at the bottom
   }
-  new MutationObserver(() => { clearTimeout(tipWait); tipWait = setTimeout(checkTips, 700); })
-    .observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"] });
+  // watching the page costs a little on every change, so it stops once every tip is seen or tips are off
+  const tipObs = new MutationObserver(() => { clearTimeout(tipWait); tipWait = setTimeout(checkTips, 700); });
+  const tipWatch = () => {
+    const seen = tipsSeen(), more = tipsOn() && TIPS.some(([k]) => !seen[k]);
+    if (more) tipObs.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"] }); else tipObs.disconnect();
+  };
+  tipWatch();
   const tipsBtn = $("#menu-tips");
   const tipsLabel = () => { if (tipsBtn) tipsBtn.innerHTML = `<span class="mi-ico" aria-hidden="true">?</span><span class="mi-l">Tips</span><b class="mi-s">${tipsOn() ? "On" : "Off"}</b>`; };
   if (tipsBtn) tipsBtn.onclick = () => {
     if (tipsOn()) localStorage.setItem("dd:tipsoff", "1");
     else { localStorage.removeItem("dd:tipsoff"); localStorage.removeItem("dd:tips"); flash("Tips are on. You'll see each one again."); }
-    tipsLabel(); checkTips();
+    tipsLabel(); tipWatch(); checkTips();
   };
   tipsLabel();
 
