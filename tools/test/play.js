@@ -105,6 +105,17 @@
     const put = (slot, name) => { const x = $(`.theory select[data-slot="${slot}"]`); x.value = [...x.options].find((o) => o.textContent.startsWith(name)).value; x.dispatchEvent(new Event("change")); };
     const theory = (m, e, o) => { put("motive", m); put("means", e); put("opportunity", o); };
     const accuse = async () => { $(".acc-go").click(); await until(() => /won't hold|evidence holds/.test($(".acc-msg")?.textContent || "")); return $(".acc-msg").textContent; };
+    // ---- the crime lab, open once the first objective is solved
+    $(".acc-x").click(); await go("evidence");
+    ok("the lab opens after the first objective", /2 requests left/.test($("#lab-open")?.textContent || ""));
+    $("#lab-open").click(); await wait();
+    ok("it lists what can be tested", $$("#extra .lab li").length === 4);
+    $('[data-lab="hall"]').click(); await wait(50); ok("sending asks to be sure", /uses 1 of 2/.test($('[data-lab="hall"]').textContent));
+    $('[data-lab="hall"]').click(); $('[data-lab="one"]').click(); $('[data-lab="one"]').click(); await wait(100);
+    ok("two requests, then none", !$("[data-lab]") && /In the lab/.test($("#extra .lab").textContent) && !/butler's glove/.test($("#extra .lab").textContent));
+    await wait(2200);
+    ok("and the reports come back", /butler's glove/.test($("#extra .lab").textContent) && /Ordinary ink/.test($("#extra .lab").textContent));
+    $("#extra .acc-x").click(); await go("objectives"); $(".acc-open").click(); await wait();
     // ---- the phone call and the night, before accusing
     $(".acc-x").click(); await wait();
     ok("the phone rings after the first objective", /Wanda Witness/.test($("#call-open")?.textContent || ""));

@@ -1501,3 +1501,14 @@ body:has(#reader:not([hidden])) .toast{bottom:5.2rem}
 .zoom-bar .zpt{width:auto;padding:0 .7rem;font:700 .72rem var(--mono);letter-spacing:.06em;text-transform:uppercase}
 .zoom-bar .zpt.on{background:var(--gold);color:#1d1610}
 .zoom-bar .zpt[hidden]{display:none}
+
+/* the crime lab */
+.labbtn{margin-top:0}
+.lab{list-style:none;margin:.8rem 0 0;padding:0;text-align:left}
+.lab li{display:grid;gap:.3rem;margin-bottom:.5rem;padding:.7rem .8rem;background:#efe6d2;color:var(--ink2);border-radius:3px;font:.9rem/1.4 var(--type)}
+.lab li.sent{border-left:4px solid #7a3028}
+.lab-ex{font:700 .66rem var(--mono);letter-spacing:.1em;text-transform:uppercase;color:#7a3028}
+.lab li .btn{justify-self:start}
+.lab-wait{margin:0;font:.8rem var(--mono);color:#6b5a3a}
+.lab-report{padding:.5rem .6rem;background:#fff9;border:1px dashed #6f624c;border-radius:2px}
+.lab-report b{display:block;font:700 .62rem var(--mono);letter-spacing:.14em;text-transform:uppercase;color:#2e6b34}

@@ -79,6 +79,14 @@ export async function buildCase(src, old) {
     }
   }
 
+  // ---- the crime lab: tests on exhibits, each arriving with the stage its exhibit opens in (never before stage 1)
+  const labAt = Array.from({ length: n + 1 }, () => []);
+  for (const t of src.lab || []) {
+    if (!/^[\w-]{1,30}$/.test(t.id || "") || !t.test || !t.result) fail(`lab test needs id, test and result`);
+    if (!stageOf.has(t.doc)) fail(`lab test ${t.id}: unknown doc "${t.doc}"`);
+    labAt[Math.max(1, stageOf.get(t.doc))].push({ id: t.id, doc: t.doc, test: t.test, result: t.result });
+  }
+
   // ---- talk items: split by stage, hash the proofs
   const talk0 = src.suspects.map(() => []);
   const talkStaged = Array.from({ length: n + 1 }, () => []);
@@ -139,7 +147,7 @@ export async function buildCase(src, old) {
     }
     out.objectives.push({ q: o.q, placeholder: o.placeholder, hint: o.hint, theory, salt: b64(salt), wraps });
     const payload = { msg: o.message || "", docs: src.docs.filter((d) => d.stage === i + 1), talks: talkStaged[i + 1], links: linksStaged[i + 1], epilogue: i === n - 1 ? src.epilogue : undefined,
-      reacts: reacts[i + 1], rounds: i === 0 ? rounds : undefined,
+      lab: labAt[i + 1], reacts: reacts[i + 1], rounds: i === 0 ? rounds : undefined,
       call: src.call?.after === i + 1 ? src.call : undefined, night: i === n - 2 ? src.night : undefined, scene: i === n - 1 ? src.scene : undefined };
     const stageKey = await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt"]);
     out.stages.push(await seal(stageKey, enc.encode(JSON.stringify(payload))));

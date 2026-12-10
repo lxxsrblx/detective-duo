@@ -10,6 +10,11 @@ export default {
     { id: "a", q: "What did you hear?", a: "A thud." }, { id: "b", q: "Who was there?", a: "Nobody." }, { id: "c", q: "What time?", a: "Late." }] },
   night: [{ t: "1:00", text: "First thing" }, { t: "2:00", text: "Second thing" }, { t: "3:00", text: "Third thing" }, { t: "4:00", text: "Fourth thing" }],
   scene: [{ t: "1:00", text: "It began.", clue: "Confession" }, { t: "2:00", text: "It ended.", clue: "A File Never Touched" }],
+  lab: [
+    { id: "hall", doc: "Photo: The Hall", test: "Look for prints", result: "Prints of a butler's glove." },
+    { id: "one", doc: "First Report", test: "Check the ink", result: "Ordinary ink." },
+    { id: "two", doc: "Second Report", test: "Check the paper", result: "Ordinary paper." },
+    { id: "late", doc: "Confession", test: "Check the signature", result: "Too late to matter." }],
   objectives: [
     { q: "What is the password?", placeholder: "one word", hint: "It is the first Greek letter.", answers: ["alpha"], message: "Yes." },
     { q: "Who killed the dummy?", placeholder: "name", hint: "Read the confession.", answers: ["Basil Butler", "Butler"], theory: { motive: ["Second Report"], means: ["Confession"], opportunity: ["Photo: The Hall"] }, message: "Solved." },

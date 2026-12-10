@@ -68,6 +68,7 @@
     cur.links = [...c.links0];
     cur.reacts = c.suspects.map((s) => ({ ...s.files }));
     cur.round2 = [];
+    cur.lab = payloads.flatMap((p) => p.lab || []);
     payloads.forEach((p) => { (p.reacts || []).forEach((r) => (cur.reacts[r.s][r.t] = r.text)); (p.rounds || []).forEach((r) => (cur.round2[r.s] = r)); });
     payloads.forEach((p) => { (p.talks || []).forEach((t) => cur.talks[t.s].push(t)); cur.links.push(...(p.links || [])); });
   }
@@ -401,7 +402,7 @@
   function evidence(p) {
     const { docs, st } = cur;
     const groups = ["All", ...new Set(docs.map((d) => GROUPS[d.kind] || "Other"))];
-    p.innerHTML = `<h2 class="sect"><span class="tape">Evidence Box</span> <span class="meta">${docs.filter((d) => held(d) && st.s.read[d.id]).length} of ${docs.filter(held).length} read${role() === "solo" ? "" : ` · ${docs.filter((d) => !held(d)).length} with Detective ${other()}`}</span></h2>
+    p.innerHTML = labBtn() + `<h2 class="sect"><span class="tape">Evidence Box</span> <span class="meta">${docs.filter((d) => held(d) && st.s.read[d.id]).length} of ${docs.filter(held).length} read${role() === "solo" ? "" : ` · ${docs.filter((d) => !held(d)).length} with Detective ${other()}`}</span></h2>
       <div class="tools"><input id="q" type="search" placeholder="Search the files…" value="${esc(query)}">
       <div class="chips">${groups.map((g) => `<button class="chip ${g === filter ? "on" : ""}" data-g="${g}">${g}</button>`).join("")}</div></div><div id="files" class="files"></div>`;
     const draw = () => {
@@ -1064,6 +1065,50 @@
     el._call();
   }
 
+  // --- the crime lab: two requests for the pair, and a report a couple of minutes later
+  const LAB_N = 2, labMs = () => (window.TEST_DB ? 1500 : 120e3);
+  const labLeft = () => LAB_N - Object.keys(cur.st.s.lab || {}).length;
+  const labReady = (id) => { const r = cur.st.s.lab?.[id]; return r && Date.now() - r[0] >= labMs(); };
+  const labOut = () => Object.entries(cur.st.s.lab || {}).map(([id, [t, who]]) => [id, t, who]).sort((a, b) => (a[0] < b[0] ? -1 : 1));
+  function labIn(list) {
+    let n = 0;
+    for (const [id, t, who] of list || []) {
+      if (!/^[\w-]{1,30}$/.test(id) || !Number.isFinite(t) || cur.st.s.lab?.[id]) continue;
+      (cur.st.s.lab ||= {})[id] = [t, who === "A" || who === "B" ? who : ""]; n++;
+    }
+    return n;
+  }
+  const labBtn = () => cur.lab?.length ? `<button type="button" class="callbtn labbtn" id="lab-open"><b>Crime lab</b><span>${labLeft() > 0 ? `${plural(labLeft(), "request")} left. Agree on what's worth testing.` : "No requests left. Read your reports."}</span></button>` : "";
+  function openLab() {
+    if (!cur.lab?.length) return;
+    const el = sheet("Crime lab", ""); let sure = "";
+    el._lab = () => {
+      const left = labLeft();
+      $(".x-body", el).innerHTML = `<p class="acc-kick">State crime laboratory</p><h2>Send it to the lab</h2><p class="acc-q">${left > 0 ? `You have ${plural(left, "request")} left for this case, between the two of you. A report takes about two minutes.` : "Both requests are used."}</p>
+        <ul class="lab">${cur.lab.map((t) => {
+          const r = cur.st.s.lab?.[t.id], who = r?.[1] ? `Det. ${r[1]}` : "You";
+          const status = !r ? (left > 0 ? `<button type="button" class="btn small${sure === t.id ? " gold" : ""}" data-lab="${t.id}">${sure === t.id ? `Send it: uses 1 of ${left}` : "Send to the lab"}</button>` : "")
+            : labReady(t.id) ? `<div class="lab-report"><b>Report</b> ${esc(t.result)}</div>`
+            : `<p class="lab-wait">In the lab, sent by ${who}. Ready in ${Math.max(1, Math.ceil((labMs() - (Date.now() - r[0])) / 1000))}s</p>`;
+          return `<li class="${r ? "sent" : ""}"><span class="lab-ex">${esc(t.doc)}</span><b>${esc(t.test)}</b>${status}</li>`;
+        }).join("")}</ul>`;
+      $(".x-body", el).querySelectorAll("[data-lab]").forEach((b) => (b.onclick = () => {
+        if (sure !== b.dataset.lab) { sure = b.dataset.lab; return el._lab(); }
+        if (labLeft() <= 0) return;
+        (cur.st.s.lab ||= {})[sure] = [Date.now(), role() === "solo" ? "" : role()]; sure = ""; cur.st.save(); el._lab();
+      }));
+    };
+    el._lab();
+    clearInterval(el._tick); el._tick = setInterval(() => (el.isConnected ? el._lab() : clearInterval(el._tick)), 1000);
+  }
+  // reports that come in while you're busy elsewhere
+  setInterval(() => {
+    if (!cur?.lab?.length) return;
+    for (const t of cur.lab) if (labReady(t.id) && !cur.st.s.labSeen?.[t.id]) {
+      (cur.st.s.labSeen ||= {})[t.id] = 1; cur.st.save(); flash(`Lab report in: ${t.test}`);
+    }
+  }, 3000);
+
   // --- the night: put what happened in order. The list starts shuffled the same way on both phones.
   function nightState() {
     const night = extra("night");
@@ -1131,7 +1176,8 @@
     draw();
   }
   document.addEventListener("click", (e) => {
-    const b = e.target.closest("#call-open, #night-open, #see-how"); if (!b || !cur) return;
+    const b = e.target.closest("#call-open, #night-open, #see-how, #lab-open"); if (!b || !cur) return;
+    if (b.id === "lab-open") return openLab();
     if (b.id === "night-open") return openNight();
     if (b.id === "see-how") return openScene();
     openCall(); liveSay(0, { q: "~call" }); // your partner is pulled into the call too
@@ -1356,7 +1402,7 @@
     const r = Object.keys(st.s.cleared).filter((i) => st.s.cleared[i]);
     const t = Object.fromEntries(Object.entries(st.s.typed || {}).filter(([i]) => st.s.keys[i]));
     const h = c.objectives.map((_, i) => hintCount(i)), a = [...(st.s.accused || [])].sort();
-    const json = JSON.stringify({ v: 1, c: c.id, o, q, m, x, l, r, t, h, a, e: eventsOut(), th: theoryOut(), tn, cl: callOut(), ng: nightOut(), vd: st.s.verdict || 0, w: wallOut(), n: notesOut() }).replace(/[\u0080-\uffff]/g, (ch) => "\\u" + ch.charCodeAt(0).toString(16).padStart(4, "0"));
+    const json = JSON.stringify({ v: 1, c: c.id, o, q, m, x, l, r, t, h, a, e: eventsOut(), th: theoryOut(), tn, cl: callOut(), lb: labOut(), ng: nightOut(), vd: st.s.verdict || 0, w: wallOut(), n: notesOut() }).replace(/[\u0080-\uffff]/g, (ch) => "\\u" + ch.charCodeAt(0).toString(16).padStart(4, "0"));
     return "DD1." + toB64u(json);
   }
   function parseCode(raw) {
@@ -1368,7 +1414,7 @@
     return d;
   }
   async function mergeCode(raw) {
-    const d = parseCode(raw), { c, st } = cur, got = { o: 0, q: 0, x: 0, l: 0, w: 0, th: 0, cl: 0, ng: 0, n: [] };
+    const d = parseCode(raw), { c, st } = cur, got = { o: 0, q: 0, x: 0, l: 0, w: 0, th: 0, cl: 0, ng: 0, lb: 0, n: [] };
     for (let i = 0; i < c.objectives.length; i++) {
       const v = d.o[i]; if (!v) break;
       if (st.s.keys[i]) continue;
@@ -1396,7 +1442,7 @@
       st.s.board.links.push(k); pin(l.a); pin(l.b); got.l++;
     }
     got.w = wallIn(d.w); got.n = notesIn(d.n); eventsIn(d.e);
-    got.th = theoryIn(d.th); got.cl = callIn(d.cl); got.ng = nightIn(d.ng); if ((d.vd === 2 || d.vd === 3) && !st.s.verdict) st.s.verdict = d.vd;
+    got.th = theoryIn(d.th); got.cl = callIn(d.cl); got.lb = labIn(d.lb); got.ng = nightIn(d.ng); if ((d.vd === 2 || d.vd === 3) && !st.s.verdict) st.s.verdict = d.vd;
     for (const i of d.r || []) st.s.cleared[i] = true;
     (d.h || []).forEach((n, i) => { if (n > (+st.s.teamHints?.[i] || 0)) (st.s.teamHints ||= {})[i] = Math.min(3, +n); });
     if (d.a?.length) st.s.accused = [...new Set([...(st.s.accused || []), ...d.a])];
@@ -1666,6 +1712,7 @@
       if (got.w) board.refresh?.();
       if (got.cl) { $("#extra")?._call?.(); callbar(); if (!$("#extra")) news.push("asked a question on the phone"); }
       if (got.ng) $("#extra")?._night?.();
+      if (got.lb) { $("#extra")?._lab?.(); if (!$("#extra")) news.push("sent something to the lab"); if (location.hash.endsWith("/evidence") && $("#lab-open")) $("#lab-open").outerHTML = labBtn(); }
       if (got.th) {
         $("#accuse")?._theory();
         if (!$("#accuse") && !(Date.now() - (noteTold.theory || 0) < 60e3)) news.push("worked on the theory board");
