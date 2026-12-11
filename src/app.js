@@ -971,13 +971,13 @@ function plateOf(name) {
 }
 function isAccuse(i) { const o = cur && cur.c.objectives[i]; return !!o && i === cur.c.objectives.length - 1 && /^who\s/i.test(o.q); }
   // "Who stole the Lady in Blue?" -> "stealing the Lady in Blue"; anything else just names the suspect
-  const DEEDS = { killed: "killing", murdered: "murdering", stole: "stealing", took: "taking", robbed: "robbing", burned: "burning", poisoned: "poisoning", kidnapped: "kidnapping", forged: "forging", helped: "helping" };
+  const DEEDS = { killed: "killing", murdered: "murdering", stole: "stealing", took: "taking", robbed: "robbing", burned: "burning", poisoned: "poisoning", kidnapped: "kidnapping", forged: "forging", helped: "helping", opened: "opening" };
   const deedOf = (q) => { const m = q.match(/^who\s+(\w+)\s+(.+?)\??$/i), v = m && DEEDS[m[1].toLowerCase()]; return v ? `${v} ${m[2]}` : ""; };
   // ---------- friendlier answers ----------
   // A "wrong" answer is often the right one written differently. Before saying "not quite", try the forms that mean
   // exactly the same thing: 9:12 / 09:12 / 9:12 PM / 21:12 · "$1,240.00" / 1240 · "Room 6" / 6 · "the boathouse" /
   // boathouse · "Dr. Lena Ruiz" / Lena Ruiz. Only same-meaning rewrites, never other guesses, so nothing is given away.
-  const NUMERIC = /dollar|peso|number|how many|minutes|age|year/, NAMEY = /full name|surname/;
+  const NUMERIC = /dollar|peso|kilo|number|how many|minutes|age|year/, NAMEY = /full name|surname/;
   const ARTICLE = /^(the|a|an)\s+/i, PLACE = /^(at|in|on|by|inside|behind|under|beneath|near|outside|into|next to)\s+(the\s+|a\s+|an\s+)?/i;
   const FIRM = /[\s,]+(company|co|inc|incorporated|ltd|llc|corp|corporation)\.?$/i;
   const numbersIn = (t) => t.replace(/(\d),(?=\d{3}\b)/g, "$1").match(/\d+(?:\.\d+)?/g) || [];
