@@ -943,7 +943,7 @@
           if (tries >= 3 && hintLevel(i) < 3) hb.classList.add("nudge");
           return;
         }
-        await solveObjective(i, got.used, got.raw, typed);
+        await solveObjective(i, got.used, got.raw, got.fixed || typed);
       };
     });
   }
@@ -964,7 +964,9 @@
 
   // ---------- the accusation: the final "Who…?" (killed, stole, took…) is answered from a lineup ----------
   // Lineup name tag, e.g. "Don Ernesto Valdes" -> "VALDES, E." (titles like Don, Dr. or Mrs. aren't a first name)
-const TITLES = /^(don|doña|dona|dr|mr|mrs|ms|miss|sir|lady|lord|det|sgt|capt|father|sister|mang|aling|tita|tito)\.?$/i;
+// Titles that are never a first name: used for name tags and for typed full names ("Tita Baby Santos" = "Baby Santos").
+const TITLE_WORDS = "don|doña|dona|dr|mr|mrs|ms|miss|sir|lady|lord|det|sgt|capt|dep|officer|sheriff|chef|father|sister|mang|aling|tita|tito|lola|lolo|manong|manang|kuya|aunty|auntie|uncle";
+const TITLES = new RegExp(`^(${TITLE_WORDS})\\.?$`, "i"), TITLE_LEAD = new RegExp(`(^|\\s)(${TITLE_WORDS})\\.?(?=\\s)`, "gi");
 function plateOf(name) {
   const w = name.split(/\s+/), first = w.slice(0, -1).find((x) => !TITLES.test(x));
   return `${w[w.length - 1]}${first ? ", " + first[0] + "." : ""}`.toUpperCase();
@@ -1010,11 +1012,56 @@ function isAccuse(i) { const o = cur && cur.c.objectives[i]; return !!o && i ===
     }
     return out.slice(0, 16);
   }
-  async function tryAnswer(obj, typed) {
-    const forms = answerForms(typed, (obj.placeholder || "").toLowerCase());
+  async function tryForms(obj, forms) {
     const got = await Promise.all(forms.map((f) => tryUnlock(obj, f).catch(() => null)));
     const k = got.findIndex(Boolean);
     return k < 0 ? null : { raw: got[k], used: forms[k] };
+  }
+  async function tryAnswer(obj, typed) {
+    const ph = (obj.placeholder || "").toLowerCase();
+    const hit = await tryForms(obj, answerForms(typed, ph));
+    if (hit || /hh:mm/.test(ph) || NUMERIC.test(ph)) return hit;
+    // A misspelling isn't a wrong answer: "Robin Hood Bey", "Anne Booth". Try the closest spelling of a name or phrase
+    // from files the player has already read (or a suspect's name). Only their own guess, spelt the way the files spell it.
+    for (const fix of nearSpellings(typed)) {
+      const got = await tryForms(obj, answerForms(fix, ph).slice(0, 6));
+      if (got) return { ...got, fixed: fix };
+    }
+    return null;
+  }
+  // edit distance with swapped letters counting as one slip, given up early past the limit
+  function slips(a, b, max) {
+    if (Math.abs(a.length - b.length) > max) return max + 1;
+    let p2 = null, p = Array.from({ length: b.length + 1 }, (_, j) => j);
+    for (let i = 1; i <= a.length; i++) {
+      const c = [i]; let low = i;
+      for (let j = 1; j <= b.length; j++) {
+        let v = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+        if (p2 && i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) v = Math.min(v, p2[j - 2] + 1);
+        c[j] = v; if (v < low) low = v;
+      }
+      if (low > max) return max + 1;
+      p2 = p; p = c;
+    }
+    return p[b.length];
+  }
+  function nearSpellings(typed) {
+    const t = String(typed).trim().replace(PLACE, "").replace(ARTICLE, ""), key = norm(t);
+    const max = key.length >= 9 ? 2 : key.length >= 5 ? 1 : 0;
+    if (!max) return [];
+    const { c, st } = cur, texts = [...c.suspects.map((x) => x.name), c.call ? c.call.who : ""];
+    cur.docs.forEach((d) => { if (held(d) && st.s.read[d.id]) texts.push(d.title, docText(d)); });
+    const n = t.split(/\s+/).length, best = new Map();
+    for (const text of texts) {
+      const w = text.split(/\s+/).map((x) => x.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "")).filter(Boolean);
+      for (let k = Math.max(1, n - 1); k <= n + 1; k++) for (let i = 0; i + k <= w.length; i++) {
+        const phrase = w.slice(i, i + k).join(" "), pk = norm(phrase);
+        if (!pk || pk === key || best.has(pk)) continue;
+        const d = slips(key, pk, max);
+        if (d <= max) best.set(pk, [d, phrase]);
+      }
+    }
+    return [...best.values()].sort((a, b) => a[0] - b[0]).slice(0, 3).map(([, phrase]) => phrase);
   }
   // a gentle word when it really is wrong
   function answerTip(typed, ph, tries, seen) {
@@ -1025,7 +1072,7 @@ function isAccuse(i) { const o = cur && cur.c.objectives[i]; return !!o && i ===
   }
 
   function nameVariants(n) {
-    const bare = n.replace(/\b(dr|det|sgt|dep|chef|mr|mrs|ms|miss|officer|sheriff)\.?\s+/gi, "").trim(), w = bare.split(/\s+/);
+    const bare = n.replace(TITLE_LEAD, " ").replace(/\s+/g, " ").trim(), w = bare.split(/\s+/);
     return [...new Set([n, bare, w.length > 1 ? `${w[0]} ${w[w.length - 1]}` : bare, w[w.length - 1]])];
   }
   // both signatures in? reveal them, once
