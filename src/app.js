@@ -172,7 +172,7 @@
     const cta = inProgress >= 0 ? [inProgress, "Continue"] : easiest >= 0 ? [easiest, anyProgress ? "Next case" : "Start with the easiest case"] : null;
     app.innerHTML = `
       <header class="hero"><div class="lamp" aria-hidden="true"></div><div class="stamp">COLD CASE FILES</div><h1>Detective Duo</h1>
-        <p class="tag">A box of unsolved cases and two detectives.<br>Read the files, catch the liars, and name the killer.</p>
+        <p class="tag">A box of unsolved cases and two detectives.<br>Read the files, catch the liars, and crack the case.</p>
         <ol class="how3"><li><b>1</b> Read the files</li><li><b>2</b> Catch them lying</li><li><b>3</b> Pin the clues</li></ol>
         ${cta ? `<a class="btn cta" href="#/${cases[cta[0]].id}">${cta[1]}: ${esc(cases[cta[0]].title)} →</a>` : ""}
         <div class="homelive" id="homelive"></div>
@@ -459,7 +459,7 @@
       c.suspects.map((s, i) => {
         const T = talkState(i), q = askable(i).length, out = st.s.cleared[i];
         const lies = cur.talks[i].filter((it) => it.lie), done = lies.filter((it) => T.cracked[it.id]).length;
-        const parts = s.name.split(/\s+/), plate = `${parts[parts.length - 1]}${parts.length > 1 ? ", " + parts[0][0] + "." : ""}`.toUpperCase();
+        const plate = plateOf(s.name);
         return `<div class="card sus ${out ? "out" : ""}" style="--h:${(i * 47 + 18) % 360}">
           <a class="sus-open" href="#/${c.id}/talk/${i}" aria-label="Interview ${esc(s.name)}">
             <span class="mug" aria-hidden="true">${s.photo ? `<img src="${esc(s.photo)}" alt="" loading="lazy">` : '<svg viewBox="0 0 64 64"><circle cx="32" cy="24" r="12"/><path d="M8 64c2-18 14-24 24-24s22 6 24 24z"/></svg>'}<span class="placard">${esc(plate)}<small>${esc(c.caseNo || "")}-${String(i + 1).padStart(2, "0")}</small></span>${out ? '<span class="cleared">Cleared</span>' : ""}</span>
@@ -931,7 +931,7 @@
         e.preventDefault();
         const typed = String(new FormData(e.target).get("a")), ph = (c.objectives[i].placeholder || "").toLowerCase();
         if (ph.includes("hh:mm") && !/\d{1,2}\s*[:.]?\s*\d{2}/.test(typed)) { msg.className = "msg bad"; msg.textContent = "That doesn't look like a time. Use hh:mm, like 11:30."; return; }
-        if (/dollar|number|how many|minutes|age|year/.test(ph) && !/\d/.test(typed)) { msg.className = "msg bad"; msg.textContent = "This answer is a number."; return; }
+        if (NUMERIC.test(ph) && !/\d/.test(typed)) { msg.className = "msg bad"; msg.textContent = "This answer is a number."; return; }
         const btn = $("button.btn", box); btn.disabled = true; msg.className = "msg"; msg.textContent = "Checking…";
         const got = await tryAnswer(c.objectives[i], typed);
         btn.disabled = false;
@@ -963,15 +963,21 @@
   }
 
   // ---------- the accusation: the final "Who…?" (killed, stole, took…) is answered from a lineup ----------
-  function isAccuse(i) { const o = cur && cur.c.objectives[i]; return !!o && i === cur.c.objectives.length - 1 && /^who\s/i.test(o.q); }
+  // Lineup name tag, e.g. "Don Ernesto Valdes" -> "VALDES, E." (titles like Don, Dr. or Mrs. aren't a first name)
+const TITLES = /^(don|doña|dona|dr|mr|mrs|ms|miss|sir|lady|lord|det|sgt|capt|father|sister|mang|aling|tita|tito)\.?$/i;
+function plateOf(name) {
+  const w = name.split(/\s+/), first = w.slice(0, -1).find((x) => !TITLES.test(x));
+  return `${w[w.length - 1]}${first ? ", " + first[0] + "." : ""}`.toUpperCase();
+}
+function isAccuse(i) { const o = cur && cur.c.objectives[i]; return !!o && i === cur.c.objectives.length - 1 && /^who\s/i.test(o.q); }
   // "Who stole the Lady in Blue?" -> "stealing the Lady in Blue"; anything else just names the suspect
-  const DEEDS = { killed: "killing", murdered: "murdering", stole: "stealing", took: "taking", robbed: "robbing", burned: "burning", poisoned: "poisoning", kidnapped: "kidnapping", forged: "forging" };
+  const DEEDS = { killed: "killing", murdered: "murdering", stole: "stealing", took: "taking", robbed: "robbing", burned: "burning", poisoned: "poisoning", kidnapped: "kidnapping", forged: "forging", helped: "helping" };
   const deedOf = (q) => { const m = q.match(/^who\s+(\w+)\s+(.+?)\??$/i), v = m && DEEDS[m[1].toLowerCase()]; return v ? `${v} ${m[2]}` : ""; };
   // ---------- friendlier answers ----------
   // A "wrong" answer is often the right one written differently. Before saying "not quite", try the forms that mean
   // exactly the same thing: 9:12 / 09:12 / 9:12 PM / 21:12 · "$1,240.00" / 1240 · "Room 6" / 6 · "the boathouse" /
   // boathouse · "Dr. Lena Ruiz" / Lena Ruiz. Only same-meaning rewrites, never other guesses, so nothing is given away.
-  const NUMERIC = /dollar|number|how many|minutes|age|year/, NAMEY = /full name|surname/;
+  const NUMERIC = /dollar|peso|number|how many|minutes|age|year/, NAMEY = /full name|surname/;
   const ARTICLE = /^(the|a|an)\s+/i, PLACE = /^(at|in|on|by|inside|behind|under|beneath|near|outside|into|next to)\s+(the\s+|a\s+|an\s+)?/i;
   const FIRM = /[\s,]+(company|co|inc|incorporated|ltd|llc|corp|corporation)\.?$/i;
   const numbersIn = (t) => t.replace(/(\d),(?=\d{3}\b)/g, "$1").match(/\d+(?:\.\d+)?/g) || [];
@@ -1264,7 +1270,7 @@
       <h2 id="acc-h">Make your accusation</h2>
       <p class="acc-q">${esc(c.objectives[i].q)} ${theory ? "Pick the suspect, then build your theory with a file for each part. Two parts must hold up, and all three make it airtight." : "Pick the suspect the evidence points to."} If the case doesn't hold, you can always try again.</p>
       <div class="acc-line">${c.suspects.map((s, k) => {
-        const w = s.name.split(/\s+/), plate = `${w[w.length - 1]}${w.length > 1 ? ", " + w[0][0] + "." : ""}`.toUpperCase();
+        const plate = plateOf(s.name);
         return `<button type="button" class="acc-sus${st.s.cleared[k] ? " out" : ""}" data-k="${k}" aria-pressed="false">
           <span class="mug" aria-hidden="true">${s.photo ? `<img src="${esc(s.photo)}" alt="" loading="lazy">` : ""}<span class="placard">${esc(plate)}</span></span>
           <b>${esc(s.name)}</b><small>${esc(s.role)}${st.s.cleared[k] ? " · ruled out" : ""}</small></button>`;
