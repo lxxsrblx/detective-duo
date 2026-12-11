@@ -971,7 +971,7 @@ function plateOf(name) {
 }
 function isAccuse(i) { const o = cur && cur.c.objectives[i]; return !!o && i === cur.c.objectives.length - 1 && /^who\s/i.test(o.q); }
   // "Who stole the Lady in Blue?" -> "stealing the Lady in Blue"; anything else just names the suspect
-  const DEEDS = { killed: "killing", murdered: "murdering", stole: "stealing", took: "taking", robbed: "robbing", burned: "burning", poisoned: "poisoning", kidnapped: "kidnapping", forged: "forging", helped: "helping", opened: "opening" };
+  const DEEDS = { killed: "killing", murdered: "murdering", stole: "stealing", took: "taking", robbed: "robbing", burned: "burning", poisoned: "poisoning", kidnapped: "kidnapping", forged: "forging", helped: "helping", opened: "opening", planned: "planning" };
   const deedOf = (q) => { const m = q.match(/^who\s+(\w+)\s+(.+?)\??$/i), v = m && DEEDS[m[1].toLowerCase()]; return v ? `${v} ${m[2]}` : ""; };
   // ---------- friendlier answers ----------
   // A "wrong" answer is often the right one written differently. Before saying "not quite", try the forms that mean
