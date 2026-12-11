@@ -287,7 +287,7 @@
     const welcome = cur.back && !done ? welcomeCard(gi) : "";
     const firstRead = !st.s.briefed && !done;
     if (firstRead) { st.s.briefed = true; st.save(); }
-    p.innerHTML = welcome + `<div class="dossier"><div class="leftcol"><aside class="facts">${c.victimPhoto ? `<img class="victim" src="${esc(c.victimPhoto)}" alt="The victim">` : ""}
+    p.innerHTML = welcome + `<div class="dossier"><div class="leftcol"><aside class="facts">${c.victimPhoto ? `<img class="victim" src="${esc(c.victimPhoto)}" alt="${esc(c.facts?.[0] ? `${c.facts[0].k}: ${c.facts[0].v}` : "The victim")}">` : ""}
         <h3>Case summary</h3><dl>${(c.facts || []).map((f) => `<dt>${esc(f.k)}</dt><dd>${esc(f.v)}</dd>`).join("")}</dl></aside>${nextCard}</div>
       <article class="memo${firstRead ? " reveal" : ""}" aria-label="The case">
         <span class="stampx" aria-hidden="true">${done ? "Closed" : "Reopened"}</span>
@@ -962,8 +962,11 @@
     flash(closed ? "Case closed!" : `Objective ${i + 1} solved · ${pl.docs.length} new file${pl.docs.length === 1 ? "" : "s"}${nq ? ` · ${nq} new question${nq === 1 ? "" : "s"}` : ""}${pl.call ? " · the phone's ringing" : ""}`);
   }
 
-  // ---------- the accusation: the final "Who killed…?" is answered from a lineup ----------
-  function isAccuse(i) { const o = cur && cur.c.objectives[i]; return !!o && i === cur.c.objectives.length - 1 && /^who killed/i.test(o.q); }
+  // ---------- the accusation: the final "Who…?" (killed, stole, took…) is answered from a lineup ----------
+  function isAccuse(i) { const o = cur && cur.c.objectives[i]; return !!o && i === cur.c.objectives.length - 1 && /^who\s/i.test(o.q); }
+  // "Who stole the Lady in Blue?" -> "stealing the Lady in Blue"; anything else just names the suspect
+  const DEEDS = { killed: "killing", murdered: "murdering", stole: "stealing", took: "taking", robbed: "robbing", burned: "burning", poisoned: "poisoning", kidnapped: "kidnapping", forged: "forging" };
+  const deedOf = (q) => { const m = q.match(/^who\s+(\w+)\s+(.+?)\??$/i), v = m && DEEDS[m[1].toLowerCase()]; return v ? `${v} ${m[2]}` : ""; };
   // ---------- friendlier answers ----------
   // A "wrong" answer is often the right one written differently. Before saying "not quite", try the forms that mean
   // exactly the same thing: 9:12 / 09:12 / 9:12 PM / 21:12 · "$1,240.00" / 1240 · "Room 6" / 6 · "the boathouse" /
@@ -1249,7 +1252,7 @@
   function openAccuse(i) {
     const { c, st } = cur;
     closeAccuse();
-    const victim = c.title.replace(/^who killed\s*/i, "").replace(/\?$/, "");
+    const deed = deedOf(c.objectives[i].q);
     const theory = c.objectives[i].theory;
     // with your partner on this case, the warrant takes two signatures
     const mate = partner(), together = !!(mate && mate.c === c.id);
@@ -1259,7 +1262,7 @@
       <button class="acc-x" type="button" aria-label="Close">${icon("x")}</button>
       <p class="acc-kick">Objective ${i + 1} of ${c.objectives.length} · The final one</p>
       <h2 id="acc-h">Make your accusation</h2>
-      <p class="acc-q">Who killed ${esc(victim)}? ${theory ? "Pick the suspect, then build your theory with a file for each part. Two parts must hold up, and all three make it airtight." : "Pick the suspect the evidence points to."} If the case doesn't hold, you can always try again.</p>
+      <p class="acc-q">${esc(c.objectives[i].q)} ${theory ? "Pick the suspect, then build your theory with a file for each part. Two parts must hold up, and all three make it airtight." : "Pick the suspect the evidence points to."} If the case doesn't hold, you can always try again.</p>
       <div class="acc-line">${c.suspects.map((s, k) => {
         const w = s.name.split(/\s+/), plate = `${w[w.length - 1]}${w.length > 1 ? ", " + w[0][0] + "." : ""}`.toUpperCase();
         return `<button type="button" class="acc-sus${st.s.cleared[k] ? " out" : ""}" data-k="${k}" aria-pressed="false">
@@ -1280,7 +1283,7 @@
       if (busyA) return;
       pick = k;
       el.querySelectorAll(".acc-sus").forEach((b) => b.setAttribute("aria-pressed", String(+b.dataset.k === k)));
-      msg.textContent = `Accuse ${c.suspects[k].name} of killing ${victim}?`; msg.className = "acc-msg";
+      msg.textContent = deed ? `Accuse ${c.suspects[k].name} of ${deed}?` : `Accuse ${c.suspects[k].name}?`; msg.className = "acc-msg";
       ready();
     };
     // show the board as it stands; a change under a pending signature withdraws it
