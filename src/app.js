@@ -41,7 +41,7 @@
     const K = "dd:" + c.id;
     const base = { keys: [], answers: {}, read: {}, cleared: {}, hinted: {}, hintsUsed: {}, tries: {}, typed: {}, inked: 0, role: "solo", talk: {}, board: { pins: {}, links: [] }, stats: { wrong: 0 } };
     const s = Object.assign(base, JSON.parse(localStorage.getItem(K) || "{}"));
-    return { s, save: () => { localStorage.setItem(K, JSON.stringify(s)); liveDirty(c.id); }, K };
+    return { s, save: () => { localStorage.setItem(K, JSON.stringify(s)); liveDirty(c.id); if (s.keys.length) keepSaves(); }, K };
   };
   const solvedCount = (c) => { const { s } = store(c); let n = 0; while (s.keys[n]) n++; return n; };
 
@@ -177,11 +177,11 @@
         ${cta ? `<a class="btn cta" href="#/${cases[cta[0]].id}">${cta[1]}: ${esc(cases[cta[0]].title)} →</a>` : ""}
         <div class="homelive" id="homelive"></div>
         <p class="record">${solved} of ${cases.length} case${cases.length === 1 ? "" : "s"} closed</p>${careerHtml(cases.filter((c, i) => prog[i] === c.objectives.length).map((c) => store(c).s.score).filter(Number.isFinite))}</header>
-      <main class="wrap rise"><h2 class="sect"><span class="tape">The Archive</span></h2><div class="shelf">` +
+      <main class="wrap rise"><h2 class="sect"><span class="tape">The Archive</span><span class="meta fcount" aria-live="polite"></span></h2>${filtersHtml(prog)}<div class="shelf">` +
       cases.map((c, i) => {
         const n = prog[i], t = c.objectives.length, done = n === t, score = done ? store(c).s.score : undefined;
         const label = done ? ["CLOSED", ""] : n ? ["IN PROGRESS", ""] : i === easiest && !anyProgress ? ["START HERE", "start"] : i === newest ? ["NEW", ""] : null;
-        return `<a class="folder ${done ? "closed" : ""}" href="#/${c.id}">
+        return `<a class="folder ${done ? "closed" : ""}" href="#/${c.id}" data-open="${done ? 0 : 1}" data-easy="${(c.difficulty || 3) <= 2 ? 1 : 0}" data-crime="${crimeOf(c)}">
           <span class="clip" aria-hidden="true"></span>
           ${label ? `<span class="tab-label ${label[1]}">${label[0]}</span>` : ""}
           ${c.cover ? `<img class="cover" src="${esc(c.cover)}" alt="" loading="lazy">` : ""}<p class="caseno">CASE No. ${esc(c.caseNo || "")}</p>
@@ -189,8 +189,64 @@
           <div class="cardfoot"><span class="dpill" title="Difficulty ${c.difficulty || 3} of 5">${DIFF[(c.difficulty || 3) - 1]}</span>${Number.isFinite(score) ? `<span class="shield ${shieldFor(score)[2]}">${shieldFor(score)[1]}</span>` : ""}<span class="solvedtxt">${n} / ${t} solved</span></div>
           <ol class="steps sm" aria-hidden="true">${c.objectives.map((_, k) => `<li class="${k < n ? "on" : ""}"></li>`).join("")}</ol></a>`;
       }).join("") +
-      `<div class="folder empty"><p class="caseno">CASE No. ${String(cases.length + 1).padStart(3, "0")}</p><h3>More coming…</h3><p class="meta">The next file is still being dug out of storage.</p></div></div></main>`;
+      `<div class="folder empty"><p class="caseno">CASE No. ${String(cases.length + 1).padStart(3, "0")}</p><h3>More coming…</h3><p class="meta">The next file is still being dug out of storage.</p></div>` +
+      `<p class="folder empty nomatch" hidden>No case fits all of those. <button type="button" class="link" id="f-clear">Clear the filters</button></p></div></main>`;
+    filtersWire();
     liveHome(); livePush();
+  }
+
+  // ---------- archive filters: "something easy I haven't done" in one tap ----------
+  // The kind of case comes from its title, so a new case needs no extra field: "Who Killed…" is a murder,
+  // "Where Did…" a disappearance, "Who Stole / Took / Opened…" a theft.
+  const CRIMES = [["murder", "Murder", /^who (killed|murdered|poisoned)\b/i], ["missing", "Missing", /^(where|who was)\b/i], ["theft", "Theft", /^who (stole|took|robbed|opened|swapped|drained)\b/i]];
+  const crimeOf = (c) => (CRIMES.find(([, , re]) => re.test(c.title)) || [""])[0];
+  let filt = (() => { try { return { open: false, easy: false, crime: "", ...JSON.parse(localStorage.getItem("dd:filter") || "{}") }; } catch { return { open: false, easy: false, crime: "" }; } })();
+  function filtersHtml(prog) {
+    const done = (i) => prog[i] === cases[i].objectives.length;
+    const chips = [];
+    if (cases.some((_, i) => done(i)) || filt.open) chips.push(["open", "Not solved"]);
+    if (cases.some((c) => (c.difficulty || 3) <= 2)) chips.push(["easy", "Easy"]);
+    CRIMES.forEach(([k, name]) => { if (cases.some((c) => crimeOf(c) === k)) chips.push(["crime:" + k, name]); });
+    if (chips.length < 2) return "";
+    // wide screens get buttons; phones get two dropdowns (which cases, which crime) that set the same filters
+    const showOpts = [["", "All cases"], ...(chips.some(([k]) => k === "open") ? [["open", "Not solved"]] : []), ...(chips.some(([k]) => k === "easy") ? [["easy", "Easy"]] : []),
+      ...(chips.some(([k]) => k === "open") && chips.some(([k]) => k === "easy") ? [["open+easy", "Easy, unsolved"]] : [])];
+    const crimeOpts = [["", "Any crime"], ...chips.filter(([k]) => k.startsWith("crime:")).map(([k, name]) => [k.slice(6), name])];
+    const sel = (id, label, opts) => `<label class="fsel"><span class="sr">${label}</span><select id="${id}">${opts.map(([v, t]) => `<option value="${v}">${t}</option>`).join("")}</select></label>`;
+    return `<div class="filters" role="group" aria-label="Show only">${chips.map(([k, name]) => `<button type="button" class="chip" data-f="${k}" aria-pressed="false">${name}</button>`).join("")}</div>
+      <div class="filters-sm">${sel("f-show", "Which cases", showOpts)}${crimeOpts.length > 1 ? sel("f-crime", "Which crime", crimeOpts) : ""}</div>`;
+  }
+  function filtersWire() {
+    const bar = $(".filters"); if (!bar) return;
+    const apply = () => {
+      const folders = [...document.querySelectorAll(".shelf .folder[data-crime]")];
+      let shown = 0;
+      folders.forEach((f) => {
+        const ok = (!filt.open || f.dataset.open === "1") && (!filt.easy || f.dataset.easy === "1") && (!filt.crime || f.dataset.crime === filt.crime);
+        f.hidden = !ok; if (ok) shown++;
+      });
+      const any = filt.open || filt.easy || filt.crime;
+      bar.querySelectorAll(".chip").forEach((b) => { const [k, v] = b.dataset.f.split(":"); b.setAttribute("aria-pressed", String(v ? filt.crime === v : !!filt[k])); });
+      const fc = $(".fcount"); if (fc) fc.textContent = any ? `${shown} of ${folders.length} cases` : "";
+      const fs = $("#f-show"), fcr = $("#f-crime"), want = [filt.open && "open", filt.easy && "easy"].filter(Boolean).join("+");
+      if (fs) fs.value = [...fs.options].some((o) => o.value === want) ? want : "";
+      if (fcr) fcr.value = filt.crime;
+      const more = $(".shelf .folder.empty:not(.nomatch)"), none = $(".shelf .nomatch");
+      if (more) more.hidden = !!any;
+      if (none) none.hidden = !any || shown > 0;
+      localStorage.setItem("dd:filter", JSON.stringify(filt));
+    };
+    bar.onclick = (e) => {
+      const b = e.target.closest(".chip"); if (!b) return;
+      const [k, v] = b.dataset.f.split(":");
+      if (v) filt.crime = filt.crime === v ? "" : v; else filt[k] = !filt[k];
+      apply();
+    };
+    const fs = $("#f-show"), fcr = $("#f-crime");
+    if (fs) fs.onchange = () => { filt.open = fs.value.includes("open"); filt.easy = fs.value.includes("easy"); apply(); };
+    if (fcr) fcr.onchange = () => { filt.crime = fcr.value; apply(); };
+    const clear = $("#f-clear"); if (clear) clear.onclick = () => { filt = { open: false, easy: false, crime: "" }; apply(); };
+    apply();
   }
 
   const TABS = ["briefing", "evidence", "suspects", "talk", "board", "objectives"];
@@ -2500,6 +2556,74 @@ function isAccuse(i) { const o = cur && cur.c.objectives[i]; return !!o && i ===
     tipsLabel(); tipWatch(); checkTips();
   };
   tipsLabel();
+
+  // ---------- keeping saves safe ----------
+  // Progress lives only in this browser. Once a player has solved something, ask the browser to keep it for good
+  // (Safari can otherwise clear a site's storage after a week without a visit), and offer a save code they can copy
+  // somewhere safe and paste back here or on another device.
+  let keepAsked = false;
+  function keepSaves() {
+    if (keepAsked || !navigator.storage?.persist) return;
+    keepAsked = true;
+    navigator.storage.persisted().then((p) => p || navigator.storage.persist()).catch(() => {});
+  }
+  const SAVE_TAG = "DD1.", SAVE_PLAIN = "DD0.";
+  const toB64 = (u) => { let t = ""; for (let i = 0; i < u.length; i += 0x8000) t += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(t); };
+  const zip = async (bytes, how) => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(how)).arrayBuffer());
+  function savedCases() {
+    const out = {};
+    cases.forEach((c) => { const v = localStorage.getItem("dd:" + c.id); if (v && v !== "{}") out[c.id] = v; });
+    return out;
+  }
+  async function makeSaveCode() {
+    const bytes = new TextEncoder().encode(JSON.stringify(savedCases()));
+    if (typeof CompressionStream === "function") return SAVE_TAG + toB64(await zip(bytes, new CompressionStream("gzip")));
+    return SAVE_PLAIN + toB64(bytes);
+  }
+  async function readSaveCode(code) {
+    code = String(code || "").replace(/\s+/g, "");
+    const tag = code.slice(0, 4), bytes = b64d(code.slice(4));
+    if (tag === SAVE_PLAIN) return JSON.parse(new TextDecoder().decode(bytes));
+    if (tag === SAVE_TAG && typeof DecompressionStream === "function") return JSON.parse(new TextDecoder().decode(await zip(bytes, new DecompressionStream("gzip"))));
+    throw new Error("not a save code");
+  }
+  const saveBtn = $("#menu-save"), loadBtn = $("#menu-load"); // a cached older page may not have them yet
+  if (saveBtn) {
+    saveBtn.innerHTML = `<span class="mi-ico" aria-hidden="true">⇪</span><span class="mi-l">Copy save code</span>`;
+    saveBtn.onclick = async () => {
+      menuOpen(false);
+      const n = Object.keys(savedCases()).length;
+      if (!n) { flash("Nothing to save yet. Open a case first."); return; }
+      const code = await makeSaveCode();
+      try { await navigator.clipboard.writeText(code); flash(`Save code copied (${plural(n, "case")}). Paste it in your notes or send it to yourself.`); }
+      catch { prompt("Copy this save code and keep it somewhere safe:", code); }
+    };
+  }
+  if (loadBtn) {
+    loadBtn.innerHTML = `<span class="mi-ico" aria-hidden="true">⇩</span><span class="mi-l">Restore save code</span>`;
+    loadBtn.onclick = async () => {
+      menuOpen(false);
+      const code = prompt("Paste your save code:");
+      if (!code) return;
+      let data;
+      try { data = await readSaveCode(code); } catch { flash("That doesn't look like a Detective Duo save code."); return; }
+      const solved = (v) => { try { const k = JSON.parse(v).keys || []; let n = 0; while (k[n]) n++; return n; } catch { return -1; } };
+      // never go backwards: a case keeps whichever copy has more of it solved
+      let took = 0;
+      cases.forEach((c) => {
+        const v = data && typeof data[c.id] === "string" ? data[c.id] : null, K = "dd:" + c.id;
+        if (v === null || solved(v) < 0) return;
+        const here = localStorage.getItem(K);
+        const a = solved(v), b = here ? solved(here) : -1;
+        if (v !== here && (a > b || (a === b && v.length > here.length))) { localStorage.setItem(K, v); took++; } // a tie goes to the fuller save
+      });
+      if (!took) { flash("Nothing to restore: this device is already as far along."); return; }
+      // reload so nothing still holding the old progress (an open dialog, a live sync) can save over it
+      keepSaves(); sessionStorage.setItem("dd:flash", `Restored ${plural(took, "case")} from your save code.`); location.reload();
+    };
+  }
+  const restoredMsg = sessionStorage.getItem("dd:flash");
+  if (restoredMsg) { sessionStorage.removeItem("dd:flash"); setTimeout(() => flash(restoredMsg), 600); }
 
   // ---------- text size: every size in the stylesheet is in rem, so one number on <html> scales them all ----------
   const SIZES = [["Normal", 1], ["Large", 1.125], ["Larger", 1.25]];
